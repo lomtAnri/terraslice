@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { Logo } from "./logo";
+
+const COLS = [
+  { title: "Product", links: [["/studio", "Studio"], ["/features", "Features"], ["/pricing", "Pricing"], ["/#formats", "Export formats"], ["/dashboard", "Dashboard"]] },
+  { title: "Resources", links: [["/help", "User guide"], ["/data-sources", "Data & accuracy"], ["/help#cad", "Importing into CAD"], ["/#faq", "FAQ"]] },
+  { title: "Company", links: [["/contact", "Contact"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds and cancellation"], ["/cookies", "Cookies"], ["/data-sources#licences", "Licences"]] },
+] as const;
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-border bg-surface">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)] lg:px-8">
+        <div className="space-y-3">
+          <Logo />
+          <p className="max-w-xs text-sm text-muted">Contours, terrain, buildings and sections for any place on Earth — ready for CAD, BIM and 3D printing.</p>
+        </div>
+        {COLS.map((c) => (
+          <div key={c.title}>
+            <h3 className="text-sm font-semibold">{c.title}</h3>
+            <ul className="mt-3 space-y-2">
+              {c.links.map(([href, label]) => (
+                <li key={href}>
+                  <Link href={href} className="text-sm text-muted transition-colors hover:text-fg">{label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="border-t border-border">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <p>© {new Date().getFullYear()} Terraslice. Map data © OpenStreetMap contributors (ODbL). Elevation: Terrain Tiles on AWS.</p>
+          <p>Made for architects, landscape designers and planners.</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

@@ -1,0 +1,1412 @@
+"use client";
+
+import { Box, ChevronDown, Cloud, CloudOff, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Logo, LogoMark } from "@/components/site/logo";
+import { ThemeToggle } from "@/components/site/theme-toggle";
+import { UserMenu } from "@/components/site/user-menu";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/toast";
+import type { PublicUser } from "@/lib/auth/types";
+import { decodeCover, type CoverGrid } from "@/lib/geo/landcover";
+import { api, ApiError } from "@/lib/client/api";
+import { downloadBlob, Engine } from "@/lib/client/engine";
+import { TERRAIN_URL, type Basemap } from "@/lib/client/map-style";
+import { cn } from "@/lib/cn";
+import type { DemInfo, Preview, SceneStats } from "@/lib/engine-protocol";
+import type { SectionProfile } from "@/lib/geo/section";
+import type { Area, LngLat, OsmFeature } from "@/lib/geo/types";
+import type { ProjectDto } from "@/lib/project-types";
+import { autoWalkMinutes, DEFAULT_SETTINGS, DIAGRAM_KINDS, defaultRadius, MAX_IMPORTS, maxRadius, normalizeSettings, projectNameSchema, suggestInterval, type ImportMeta, type Section, type Settings } from "@/lib/settings";
+import { AreaPanel, type Place } from "./area-panel";
+import { ExportPanel } from "./export-panel";
+import { LayersPanel } from "./layers-panel";
+import { clampArea, MapView, type MapImport, type MapMode, type MapParcel, type MapViewHandle, type Measurement, type ParcelChange } from "./map-view";
+import { ParcelPanel } from "./parcel-panel";
+import { analyzeParcel, fmtLength, type ParcelAnalysis } from "@/lib/geo/parcel";
+import { ImportPanel, type ImportedFile } from "./import-panel";
+import { areaAround, bundleShapefiles, guessCrs, MAX_IMPORT_BYTES, parseFile, toLngLat, type ParsedFile, type Units } from "@/lib/import";
+import { downloadProjectFile, putDraftFiles, takeDraftFiles, uploadProjectFile } from "@/lib/client/project-files";
+import { formatArea, formatLength } from "@/lib/geo/measure";
+import { ProfileChart } from "./profile-chart";
+import { SectionsPanel } from "./sections-panel";
+import { SunPanel } from "./sun-panel";
+import { AnalysisPanel } from "./analysis-panel";
+import { shadowSuns, upcoming, VIEW_NAME, whenLabel } from "./analysis/options";
+import type { Diagram, DiagramOptions, DPrim, LegendItem, SiteFigures } from "@/lib/geo/analysis";
+import { Projector } from "@/lib/geo/projection";
+import type { SunModel } from "@/lib/geo/sun-model";
+import type { WindClimate } from "@/lib/geo/wind";
+import { BRIDGE_WIDTH } from "@/lib/geo/bridges";
+import type { XY } from "@/lib/geo/types";
+import { bbox as elementBox, clearing, ringCenter, MAX_ELEMENT_POINTS, MAX_PLAN_ELEMENTS, MAX_PLAN_POINTS, newId, planPoints, PointIndex, roundPt, translate as moveElement, unionBox, type Box as PlanBox, type Plan, type PlanElement, type PlanLayer, type SnapKind } from "@/lib/plan/model";
+import type { PlanTool, Underlay, UnderlayGroup } from "./plan/plan-editor";
+import type { PresentScene } from "./plan/render";
+import { PlanPanel } from "./plan/plan-panel";
+import { dateLabel, localParts, seasonDates, siteTimeZone, type IsoDate } from "@/lib/geo/sun";
+import dynamic from "next/dynamic";
+
+const PlanEditor = dynamic(() => import("./plan/plan-editor").then((m) => m.PlanEditor), { ssr: false, loading: () => <div className="absolute inset-0 grid place-items-center bg-white text-sm text-muted">Loading the plan editor…</div> });
+const SunView = dynamic(() => import("./sun/sun-view").then((m) => m.SunView), { ssr: false, loading: () => <div className="absolute inset-0 grid place-items-center bg-surface text-sm text-muted">Loading the 3D sun study…</div> });
+
+type Tab = "area" | "parcel" | "layers" | "sections" | "sun" | "analysis" | "plan" | "export";
+type Status = "idle" | "loading" | "ready" | "error";
+
+const DRAFT_KEY = "terraslice:draft";
+/** imported files in longitude/latitude, per parsed file: reprojection is skipped while nothing changed */
+const PROJECTED = new WeakMap<ParsedFile, { key: string; out: ReturnType<typeof toLngLat> }>();
+const OSM_ALL = ["buildings", "roads", "railways", "waterways", "water", "vegetation", "trees", "landuse"] as const;
+const noop = () => () => {};
+
+interface Draft { name: string; area: Area | null; settings: Settings; sections: Section[]; placeName: string | null }
+
+const keyOf = (d: { name: string; area: Area | null; settings: Settings; sections: Section[] }) => JSON.stringify([d.name, d.area, d.settings, d.sections]);
+
+/** A copy of the record without one key. */
+function without<T>(r: Record<string, T>, key: string): Record<string, T> {
+  const out = { ...r };
+  delete out[key];
+  return out;
+}
+
+function nextSectionName(sections: Section[]): string {
+  const used = new Set(sections.map((s) => s.name));
+  for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") if (!used.has(c)) return c;
+  return `S${sections.length + 1}`;
+}
+
+
+/** Coordinate note for the plan sheet: plan metres around a geographic origin. */
+function planCrsNote(o: [number, number] | null): string {
+  if (!o) return "Plan coordinates in metres";
+  const [lng, lat] = o;
+  return `Metres from ${Math.abs(lat).toFixed(5)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lng).toFixed(5)}° ${lng >= 0 ? "E" : "W"} (WGS 84), north up`;
+}
+export function Studio({ user, initial }: { user: PublicUser | null; initial: ProjectDto | null }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const { resolvedTheme } = useTheme();
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  const dark = mounted && resolvedTheme === "dark";
+  const mapRef = useRef<MapViewHandle>(null);
+  const engine = useRef<Engine | null>(null);
+
+  const [projectId, setProjectId] = useState<string | null>(initial?.id ?? null);
+  const [name, setName] = useState(initial?.name ?? "Untitled site");
+  const [placeName, setPlaceName] = useState<string | null>(initial?.placeName ?? null);
+  const [area, setAreaState] = useState<Area | null>(initial?.area ?? null);
+  const [settings, setSettings] = useState<Settings>(initial ? normalizeSettings(initial.settings) : DEFAULT_SETTINGS);
+  const [sections, setSections] = useState<Section[]>(initial?.sections ?? []);
+  const [savedKey, setSavedKey] = useState<string | null>(initial ? keyOf({ name: initial.name, area: initial.area, settings: normalizeSettings(initial.settings), sections: initial.sections }) : null);
+
+  const [tab, setTab] = useState<Tab>(initial ? "layers" : "area");
+  const [mode, setMode] = useState<MapMode>("idle");
+  const [basemap, setBasemap] = useState<Basemap>("map");
+  const [view3d, setView3d] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState(true);
+
+  const [demStatus, setDemStatus] = useState<Status>("idle");
+  const [demInfo, setDemInfo] = useState<DemInfo | null>(null);
+  const [osmStatus, setOsmStatus] = useState<Status>("idle");
+  const [osmNote, setOsmNote] = useState("");
+  const [buildStatus, setBuildStatus] = useState<Status>("idle");
+  const [buildError, setBuildError] = useState("");
+  const [dataKey, setDataKey] = useState<string | null>(null);
+  const [stats, setStats] = useState<SceneStats | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [profiles, setProfiles] = useState<Record<string, SectionProfile>>({});
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<{ p: LngLat; z: number | null } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [sectionBusy, setSectionBusy] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [authPrompt, setAuthPrompt] = useState(false);
+  const [sunModel, setSunModel] = useState<{ key: string; model: SunModel } | null>(null);
+  const [sunLoading, setSunLoading] = useState(false);
+  const [sunTz, setSunTz] = useState<{ at: string; tz: string } | null>(null);
+  const [sunDate, setSunDate] = useState<IsoDate | null>(null);
+  const [sunMinutes, setSunMinutes] = useState<number | null>(null);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sunDrape, setSunDrape] = useState<{ key: string; bitmap: ImageBitmap | null } | null>(null);
+  const [openedAt] = useState(() => Date.now());
+  const [diagram, setDiagram] = useState<{ key: string; d: Diagram } | null>(null);
+  const [sketchModel, setSketchModel] = useState<{ key: string; model: SunModel } | null>(null);
+  const [sketch, setSketch] = useState<{ key: string; png: Uint8Array } | null>(null);
+  const [cardUrl, setCardUrl] = useState<{ key: string; url: string } | null>(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisProgress, setAnalysisProgress] = useState<string | null>(null);
+  const [analysisMap, setAnalysisMap] = useState(false);
+  // imported files: how each is placed and shown lives in the settings (saved with the project);
+  // the parsed file and its bytes (uploaded when the project is saved) are kept here
+  const [fileData, setFileData] = useState<Record<string, ParsedFile>>({});
+  const fileBytes = useRef(new Map<string, { name: string; bytes: Uint8Array }>());
+  const [fileStatus, setFileStatus] = useState<Record<string, string>>(() => (initial ? Object.fromEntries(normalizeSettings(initial.settings).imports.map((m) => [m.id, "loading"])) : {}));
+  const uploaded = useRef(new Set<string>(initial ? normalizeSettings(initial.settings).imports.map((m) => m.id) : []));
+  const imports = useMemo<ImportedFile[]>(() => settings.imports.flatMap((m) => (fileData[m.id] ? [{ ...m, parsed: fileData[m.id] }] : [])), [settings.imports, fileData]);
+  const [importBusy, setImportBusy] = useState(false);
+  const [measurement, setMeasurement] = useState<Measurement | null>(null);
+  const intervalTouched = useRef(!!initial);
+  const generating = useRef(false);
+
+  const areaKey = area ? JSON.stringify(area) : null;
+  const stale = dataKey !== null && dataKey !== areaKey;
+  const ready = dataKey !== null && !stale && buildStatus === "ready";
+  const busy = demStatus === "loading" || osmStatus === "loading" || buildStatus === "loading";
+  const currentKey = useMemo(() => keyOf({ name, area, settings, sections }), [name, area, settings, sections]);
+  const dirty = !!area && currentKey !== savedKey;
+  const suggested = demInfo && area ? suggestInterval(Math.max(1, (stats ? stats.maxZ - stats.minZ : demInfo.max - demInfo.min))) : null;
+
+  // engine lifecycle
+  useEffect(() => {
+    const e = new Engine();
+    engine.current = e;
+    return () => { e.dispose(); engine.current = null; };
+  }, []);
+
+  // restore an unsaved draft after signing in
+  useEffect(() => {
+    if (initial) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!params.get("restore") || !raw) return;
+      sessionStorage.removeItem(DRAFT_KEY);
+      const d = JSON.parse(raw) as Draft;
+      setName(d.name); setPlaceName(d.placeName); setSettings(normalizeSettings(d.settings)); setSections(d.sections ?? []);
+      void takeDraftFiles().then((files) => {
+        for (const [id, f] of Object.entries(files ?? {})) {
+          try { const parsed = parseFile(f.name, f.bytes); fileBytes.current.set(id, f); setFileData((x) => ({ ...x, [id]: parsed })); } catch { /* shown as not loaded */ }
+        }
+      });
+      if (d.area) { setAreaState(d.area); setTimeout(() => mapRef.current?.fitArea(d.area!), 300); }
+      window.history.replaceState(null, "", "/studio");
+      toast({ kind: "info", title: "Your work is back", body: "Save the project to keep it in your dashboard." });
+    } catch { /* ignore broken drafts */ }
+  }, [initial, toast]);
+
+  // a saved project's files, fetched and read once when it opens
+  useEffect(() => {
+    if (!initial) return;
+    const metas = normalizeSettings(initial.settings).imports;
+    let live = true;
+    void (async () => {
+      for (const m of metas) {
+        try {
+          const bytes = await downloadProjectFile(initial.id, m.id);
+          const parsed = parseFile(m.name, bytes);
+          if (!live) return;
+          fileBytes.current.set(m.id, { name: m.name, bytes });
+          setFileData((d) => ({ ...d, [m.id]: parsed }));
+          setFileStatus((s) => without(s, m.id));
+        } catch (e) {
+          if (live) setFileStatus((s) => ({ ...s, [m.id]: e instanceof Error ? e.message : "The file could not be loaded." }));
+        }
+      }
+    })();
+    return () => { live = false; };
+  }, [initial]);
+
+  // warn before leaving with unsaved changes
+  useEffect(() => {
+    if (!dirty || !user) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty, user]);
+
+  const setArea = useCallback((a: Area) => setAreaState(clampArea(a)), []);
+  const update = useCallback((fn: (s: Settings) => Settings) => setSettings((s) => fn(s)), []);
+
+  const computeProfiles = useCallback(async (secs: Section[], s: Settings) => {
+    const eng = engine.current;
+    if (!eng) return;
+    const out: Record<string, SectionProfile> = {};
+    for (const sec of secs) {
+      try { out[sec.id] = (await eng.call({ type: "profile", section: sec, settings: s })).profile; } catch { /* shown as not computed */ }
+    }
+    setProfiles(out);
+  }, []);
+
+  const rebuild = useCallback(async (s: Settings) => {
+    const eng = engine.current;
+    if (!eng) return;
+    setBuildStatus("loading");
+    try {
+      const r = await eng.call({ type: "build", settings: s });
+      setStats(r.stats);
+      setPreview(r.preview);
+      setBuildStatus("ready");
+      setBuildError("");
+    } catch (e) {
+      setBuildStatus("error");
+      setBuildError(e instanceof Error ? e.message : "Could not build the preview.");
+    }
+  }, []);
+
+  /** OpenStreetMap layers: Overpass via our API, falling back to vector tiles read by the engine itself. */
+  const loadOsm = useCallback(async (a: Area): Promise<{ features: OsmFeature[] | null; note: string; ok: boolean }> => {
+    try {
+      const r = await api<{ features: OsmFeature[]; source: string; truncated: boolean }>("/api/osm", { body: { area: a, layers: OSM_ALL } });
+      return { features: r.features, ok: true, note: r.truncated ? "Very dense area: only the first 150,000 map features were included." : "" };
+    } catch (e) {
+      try {
+        const r = await engine.current!.call({ type: "mvt", area: a, tileJson: process.env.NEXT_PUBLIC_VECTOR_TILEJSON || undefined });
+        // features now live in the engine (null = nothing to send)
+        return { features: null, ok: true, note: `Detailed OpenStreetMap data was unavailable, so simplified map tiles were used (${r.count.toLocaleString("en-US")} features; individually mapped trees are not included).` };
+      } catch {
+        return { features: [], ok: false, note: e instanceof Error ? e.message : "Map layers could not be loaded." };
+      }
+    }
+  }, []);
+
+  /** ESA WorldCover land cover for generated trees; optional, so failures only leave a note. */
+  const loadCover = useCallback(async (a: Area): Promise<{ cover: CoverGrid | null; ok: boolean }> => {
+    try {
+      const r = await api<{ cover: (Omit<CoverGrid, "data"> & { data: string }) | null }>("/api/landcover", { body: { area: a } });
+      return { cover: r.cover ? decodeCover(r.cover) : null, ok: true };
+    } catch {
+      return { cover: null, ok: false };
+    }
+  }, []);
+
+  const generate = useCallback(async () => {
+    const eng = engine.current;
+    if (!area || !eng || generating.current) return;
+    generating.current = true;
+    const key = JSON.stringify(area);
+    setMode("idle");
+    setDemStatus("loading"); setOsmStatus("loading"); setOsmNote(""); setBuildError(""); setProfiles({});
+    try {
+      const osmP = loadOsm(area);
+      const coverP = loadCover(area);
+      let info: DemInfo;
+      try {
+        info = (await eng.call({ type: "dem", area, tileUrl: TERRAIN_URL })).info;
+      } catch (e) {
+        setDemStatus("error");
+        setOsmStatus("idle");
+        setBuildError(e instanceof Error ? e.message : "Terrain could not be loaded.");
+        toast({ kind: "error", title: "Terrain could not be loaded", body: e instanceof Error ? e.message : undefined });
+        return;
+      }
+      setDemInfo(info);
+      setDemStatus("ready");
+      let s = settings;
+      if (!intervalTouched.current) {
+        const iv = suggestInterval(Math.max(1, info.max - info.min));
+        if (iv !== s.contours.interval) { s = { ...s, contours: { ...s.contours, interval: iv } }; setSettings(s); }
+      }
+      const [osm, land] = await Promise.all([osmP, coverP]);
+      if (osm.features) await eng.call({ type: "features", features: osm.features });
+      await eng.call({ type: "cover", cover: land.cover });
+      const note = [osm.note, land.ok ? "" : "Land cover data was unavailable, so trees come from OpenStreetMap woods and parks only."].filter(Boolean).join(" ");
+      setOsmStatus(osm.ok ? "ready" : "error");
+      setOsmNote(note);
+      if (note) toast({ kind: osm.ok ? "info" : "error", title: !osm.ok ? "Map layers unavailable" : osm.note ? "Map layers loaded with a fallback" : "Land cover unavailable", body: note });
+      setDataKey(key);
+      await rebuild(s);
+      await computeProfiles(sections, s);
+    } finally {
+      generating.current = false;
+    }
+  }, [area, settings, sections, loadOsm, loadCover, rebuild, computeProfiles, toast]);
+
+  const retryOsm = useCallback(async () => {
+    const eng = engine.current;
+    if (!area || !eng || !ready) return;
+    setOsmStatus("loading");
+    const osm = await loadOsm(area);
+    if (osm.features) await eng.call({ type: "features", features: osm.features });
+    setOsmStatus(osm.ok ? "ready" : "error");
+    setOsmNote(osm.note);
+    await rebuild(settings);
+    await computeProfiles(sections, settings);
+  }, [area, ready, loadOsm, rebuild, computeProfiles, settings, sections]);
+
+  // rebuild locally when settings change (no new downloads needed)
+  const buildSettingsKey = JSON.stringify([settings.layers, settings.contours, settings.buildings]);
+  const lastBuilt = useRef<string | null>(null);
+  useEffect(() => {
+    if (dataKey === null || stale || demStatus !== "ready" || generating.current) return;
+    if (lastBuilt.current === buildSettingsKey + dataKey) return;
+    const t = setTimeout(() => {
+      lastBuilt.current = buildSettingsKey + dataKey;
+      void rebuild(settings).then(() => computeProfiles(sections, settings));
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildSettingsKey, dataKey, stale, demStatus]);
+
+  // recompute profiles when sections change
+  const sectionsKey = JSON.stringify(sections);
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => void computeProfiles(sections, settings), 150);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionsKey, ready]);
+
+  // cursor elevation
+  const onCursor = useCallback((p: LngLat | null) => {
+    if (!p) { setCursor(null); return; }
+    const eng = engine.current;
+    if (!eng || dataKey === null) { setCursor({ p, z: null }); return; }
+    eng.call({ type: "sample", points: [p] }).then((r) => setCursor({ p, z: r.heights[0] })).catch(() => setCursor({ p, z: null }));
+  }, [dataKey]);
+
+  const onPlace = (p: Place) => {
+    setPlaceName(p.label);
+    if (name === "Untitled site" || !name.trim()) setName(p.name.slice(0, 100));
+    const a = clampArea({ center: p.center, width: 800, height: 800 });
+    setArea(a);
+    mapRef.current?.fitArea(a);
+  };
+
+  const onLocate = () => {
+    if (!navigator.geolocation) { toast({ kind: "error", title: "Location is not available in this browser" }); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { const a = clampArea({ center: [pos.coords.longitude, pos.coords.latitude], width: 600, height: 600 }); setArea(a); mapRef.current?.fitArea(a); },
+      () => toast({ kind: "error", title: "Could not get your location", body: "Allow location access or search for the place instead." }),
+      { enableHighAccuracy: false, timeout: 10_000 },
+    );
+  };
+
+  const onUseView = () => {
+    const a = mapRef.current?.viewArea();
+    if (a) setArea(a);
+  };
+
+  const createSection = (a: LngLat, b: LngLat) => {
+    const dist = Math.hypot((b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * 110540);
+    if (dist < 5) { toast({ kind: "error", title: "Section too short", body: "Click two points at least a few metres apart." }); return; }
+    const sec: Section = { id: crypto.randomUUID().slice(0, 12), name: nextSectionName(sections), a, b, depth: 50, side: "left", exaggeration: 1 };
+    setSections((s) => [...s, sec]);
+    setActiveSection(sec.id);
+    setTab("sections");
+  };
+
+  const updateSection = (id: string, patch: Partial<Section>) => setSections((s) => s.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const removeSection = (id: string) => { setSections((s) => s.filter((x) => x.id !== id)); if (activeSection === id) setActiveSection(null); };
+
+  const logExport = useCallback((formats: string[], fileName: string, size: number) => {
+    if (!user) return;
+    api("/api/exports", { body: { projectId: projectId ?? null, formats, fileName, sizeBytes: size } }).catch(() => {});
+  }, [user, projectId]);
+
+  const doExport = async () => {
+    const eng = engine.current;
+    if (!eng || !ready || exporting) return;
+    const formats = settings.output.formats;
+    if (!formats.length) return;
+    setExporting(true);
+    try {
+      const r = await eng.call({ type: "export", title: name.trim() || "Untitled site", settings, formats, zip: formats.length > 1 });
+      let total = 0;
+      for (const f of r.files) { downloadBlob(f.name, f.data, f.mime); total += f.data.byteLength; }
+      logExport(formats, r.files[0]?.name ?? "export", total);
+      toast({ kind: "success", title: "Export ready", body: r.files.length === 1 ? r.files[0].name : `${r.files.length} files downloaded` });
+    } catch (e) {
+      toast({ kind: "error", title: "Export failed", body: e instanceof Error ? e.message : undefined });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const doExportSection = async (id: string, format: "dxf" | "pdf" | "svg" | "csv") => {
+    const eng = engine.current;
+    const sec = sections.find((s) => s.id === id);
+    if (!eng || !sec || !ready || sectionBusy) return;
+    setSectionBusy(`${id}:${format}`);
+    try {
+      const r = await eng.call({ type: "exportSection", title: name.trim() || "Untitled site", settings, section: sec, format });
+      downloadBlob(r.file.name, r.file.data, r.file.mime);
+      logExport([`section-${format}`], r.file.name, r.file.data.byteLength);
+    } catch (e) {
+      toast({ kind: "error", title: "Section export failed", body: e instanceof Error ? e.message : undefined });
+    } finally { setSectionBusy(null); }
+  };
+
+  const save = useCallback(async () => {
+    if (saving) return;
+    if (!user) { setAuthPrompt(true); return; }
+    if (!area) { toast({ kind: "error", title: "Choose an area first" }); setTab("area"); return; }
+    const nm = projectNameSchema.safeParse(name);
+    if (!nm.success) { toast({ kind: "error", title: nm.error.issues[0].message }); return; }
+    setSaving(true);
+    try {
+      let pn = placeName;
+      if (!pn) {
+        try {
+          const r = await api<{ places: Place[] }>(`/api/geocode?lat=${area.center[1]}&lon=${area.center[0]}`);
+          pn = r.places[0]?.label ?? null;
+          setPlaceName(pn);
+        } catch { /* optional */ }
+      }
+      const body = { name: nm.data, area, settings, sections: sections.map((s) => ({ ...s, name: s.name.trim() || "S" })), placeName: pn ?? undefined };
+      let pid = projectId;
+      if (!pid) {
+        const r = await api<{ project: ProjectDto }>("/api/projects", { body });
+        pid = r.project.id;
+        setProjectId(pid);
+        uploaded.current.clear();
+        window.history.replaceState(null, "", `/studio/${pid}`);
+      } else {
+        await api(`/api/projects/${pid}`, { method: "PATCH", body });
+      }
+      // imported files that are not stored with the project yet
+      const failed: string[] = [];
+      for (const m of settings.imports) {
+        const b = fileBytes.current.get(m.id);
+        if (uploaded.current.has(m.id) || !b) continue;
+        try { await uploadProjectFile(pid, m.id, m.name, b.bytes); uploaded.current.add(m.id); }
+        catch (e) { failed.push(`${m.name}: ${e instanceof Error ? e.message : "not saved"}`); }
+      }
+      if (failed.length) {
+        toast({ kind: "error", title: failed.length === 1 ? "A file was not saved with the project" : `${failed.length} files were not saved with the project`, body: `${failed.join(" ")} Save again to retry.` });
+        return;
+      }
+      setSavedKey(keyOf({ name: nm.data, area, settings, sections }));
+      toast({ kind: "success", title: projectId ? "Saved" : "Project saved", body: projectId ? undefined : "Find it any time in your dashboard." });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { setAuthPrompt(true); return; }
+      toast({ kind: "error", title: "Could not save", body: e instanceof Error ? e.message : undefined });
+    } finally { setSaving(false); }
+  }, [saving, user, area, name, placeName, settings, sections, projectId, toast]);
+
+  // Cmd/Ctrl+S
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && (e.code === "KeyS" || e.key.toLowerCase() === "s")) { e.preventDefault(); void save(); } };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [save]);
+
+  const goAuth = async (to: "login" | "signup") => {
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name, area, settings, sections, placeName } satisfies Draft)); } catch { /* storage may be full or blocked */ }
+    await putDraftFiles(Object.fromEntries(settings.imports.flatMap((m) => { const b = fileBytes.current.get(m.id); return b ? [[m.id, b]] : []; })));
+    router.push(`/${to}?next=${encodeURIComponent("/studio?restore=1")}`);
+  };
+
+  // --- sun study ---------------------------------------------------------------------------------
+  const tzAt = area ? `${area.center[1].toFixed(3)},${area.center[0].toFixed(3)}` : null;
+  const tz = sunTz && sunTz.at === tzAt ? sunTz.tz : null;
+  useEffect(() => {
+    if ((tab !== "sun" && tab !== "analysis") || !area || !tzAt || (sunTz && sunTz.at === tzAt)) return;
+    let live = true;
+    void siteTimeZone(area.center[1], area.center[0]).then((z) => { if (live) setSunTz({ at: tzAt, tz: z }); });
+    return () => { live = false; };
+  }, [tab, area, tzAt, sunTz]);
+  const sunKey = ready ? JSON.stringify([dataKey, settings.layers, settings.terrain, settings.buildings, settings.contours]) : null;
+  const SL = settings.sun.layers;
+  const drapeOpts = useMemo(() => ({ contours: SL.contours, roads: SL.roads, water: SL.water, vegetation: SL.vegetation, buildings: SL.buildings }), [SL.contours, SL.roads, SL.water, SL.vegetation, SL.buildings]);
+  const drapeKey = JSON.stringify(drapeOpts);
+  const sunVisible = useMemo(() => ({ buildings: SL.buildings, trees: SL.trees, bridges: SL.bridges }), [SL.buildings, SL.trees, SL.bridges]);
+  // one request per scene; a newer scene supersedes an older request
+  const sunReq = useRef<string | null>(null);
+  useEffect(() => {
+    const eng = engine.current;
+    if (tab !== "sun" || !sunKey || !eng || (sunModel && sunModel.key === sunKey) || sunReq.current === sunKey) return;
+    sunReq.current = sunKey;
+    setSunLoading(true);
+    eng.call({ type: "sunModel", settings, drape: drapeOpts })
+      .then((r) => { if (sunReq.current === sunKey) { setSunModel({ key: sunKey, model: r.model }); setSunDrape({ key: `${sunKey}|${drapeKey}`, bitmap: r.model.drape }); } })
+      .catch((e) => { if (sunReq.current === sunKey) toast({ kind: "error", title: "The sun study could not be built", body: e instanceof Error ? e.message : undefined }); })
+      .finally(() => { if (sunReq.current === sunKey) { sunReq.current = null; setSunLoading(false); } });
+  }, [tab, sunKey, sunModel, settings, toast, drapeOpts, drapeKey]);
+  // a new plan on the terrain when the shown layers change
+  const drapeReq = useRef<string | null>(null);
+  useEffect(() => {
+    const eng = engine.current;
+    const want = sunKey ? `${sunKey}|${drapeKey}` : null;
+    if (tab !== "sun" || !want || !eng || !sunModel || sunModel.key !== sunKey || sunDrape?.key === want || drapeReq.current === want) return;
+    drapeReq.current = want;
+    eng.call({ type: "sunDrape", settings, drape: drapeOpts })
+      .then((r) => { if (drapeReq.current === want) setSunDrape({ key: want, bitmap: r.drape }); })
+      .catch(() => { /* keep the previous plan */ })
+      .finally(() => { if (drapeReq.current === want) drapeReq.current = null; });
+  }, [tab, sunKey, drapeKey, sunModel, sunDrape, settings, drapeOpts]);
+  const seasons = useMemo(() => {
+    if (!tz) return null;
+    const year = localParts(openedAt, tz).y;
+    return seasonDates(year, tz);
+  }, [tz, openedAt]);
+  // the sheet's default order follows the familiar ArchiCAD layout: June, September / March, December
+  const defaultSheetDates: IsoDate[] = seasons ? [seasons.june, seasons.september, seasons.march, seasons.december] : [];
+  const sheetDates = settings.sun.dates.length ? settings.sun.dates : defaultSheetDates;
+  const todayLocal = tz ? (() => { const p = localParts(openedAt, tz); return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`; })() : null;
+  const viewDate = sunDate ?? todayLocal;
+  const downloadSheet = async () => {
+    if (!sunModel || !tz || !area || sheetBusy) return;
+    setSheetBusy(true);
+    try {
+      const { renderInsolationSheet } = await import("./sun/sheet");
+      const f = await renderInsolationSheet({
+        model: sunModel.model, drape: sunDrape?.bitmap ?? sunModel.model.drape, visible: sunVisible, title: name.trim() || "Untitled site", lat: area.center[1], lng: area.center[0], tz,
+        dates: sheetDates.map((d) => ({ date: d, label: dateLabel(d) })), time: settings.sun.time, view: settings.sun.view, paper: settings.sun.paper, formats: settings.sun.formats,
+      });
+      downloadBlob(f.name, f.data as BlobPart, f.mime);
+      logExport(settings.sun.formats.map((x) => `insolation-${x}`), f.name, f.data.byteLength);
+    } catch (e) {
+      toast({ kind: "error", title: "The insolation sheet could not be drawn", body: e instanceof Error ? e.message : undefined });
+    } finally { setSheetBusy(false); }
+  };
+
+  // --- imported files ----------------------------------------------------------------------------
+  // projected once per file, coordinate system and units (and area, for the local systems)
+  const projectedImports = useMemo(() => imports.map((f) => {
+    const local = f.crs.kind === "local-sw" || f.crs.kind === "local-center";
+    const key = JSON.stringify([f.crs, f.units, local ? areaKey : null]);
+    const hit = PROJECTED.get(f.parsed);
+    if (hit && hit.key === key) return { f, out: hit.out };
+    const out = toLngLat(f.parsed, f.crs, f.units, area);
+    PROJECTED.set(f.parsed, { key, out });
+    return { f, out };
+  }), [imports, area, areaKey]);
+  const mapImports = useMemo<MapImport[]>(() => projectedImports.flatMap(({ f, out }) => ("fc" in out ? [{ id: f.id, name: f.name, fc: out.fc, visible: f.visible, opacity: f.opacity, hidden: f.hidden, colors: f.colors, lat: out.bbox ? (out.bbox[1] + out.bbox[3]) / 2 : 0 }] : [])), [projectedImports]);
+  const importErrors = useMemo(() => Object.fromEntries(projectedImports.map(({ f, out }) => [f.id, "error" in out ? out.error : undefined])), [projectedImports]);
+  const bboxOf = (id: string) => { const p = projectedImports.find((x) => x.f.id === id); return p && "fc" in p.out ? p.out.bbox : null; };
+  const onImportFiles = async (picked: File[]) => {
+    setImportBusy(true);
+    try {
+      let count = settings.imports.length;
+      for (const file of await bundleShapefiles(picked)) {
+        if (file.size > MAX_IMPORT_BYTES) { toast({ kind: "error", title: `${file.name} is too large`, body: `Files up to ${MAX_IMPORT_BYTES / 1024 / 1024} MB can be imported.` }); continue; }
+        if (count >= MAX_IMPORTS) { toast({ kind: "error", title: `Up to ${MAX_IMPORTS} files per project`, body: "Remove a file in Layers to import another." }); break; }
+        try {
+          const bytes = await file.read();
+          const parsed = parseFile(file.name, bytes);
+          const hint = area?.center ?? mapRef.current?.viewArea()?.center ?? null;
+          const g = guessCrs(parsed, hint);
+          const meta: ImportMeta = { id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), name: file.name, size: bytes.byteLength, crs: g.crs, reason: g.reason, units: (parsed.units ?? "m") as Units, visible: true, opacity: 1, hidden: parsed.layers.filter((l) => l.off).map((l) => l.name).slice(0, 1000), colors: {}, onDiagrams: true };
+          fileBytes.current.set(meta.id, { name: file.name, bytes });
+          setFileData((d) => ({ ...d, [meta.id]: parsed }));
+          update((s) => ({ ...s, imports: [...s.imports, meta] }));
+          count++;
+          const out = toLngLat(parsed, g.crs, meta.units, area);
+          if ("fc" in out && out.bbox) mapRef.current?.fitBox(out.bbox);
+          const n = parsed.features.length;
+          toast({ kind: n ? "success" : "info", title: n ? `Imported ${file.name}` : `${file.name} has no geometry`, body: n ? `${n.toLocaleString("en-US")} feature${n === 1 ? "" : "s"} in ${parsed.layers.length} layer${parsed.layers.length === 1 ? "" : "s"}. Check the coordinate system in Layers.` : undefined });
+        } catch (e) {
+          toast({ kind: "error", title: `${file.name} could not be imported`, body: e instanceof Error ? e.message : undefined });
+        }
+      }
+    } finally { setImportBusy(false); }
+  };
+  const updateImport = (id: string, patch: Partial<ImportMeta>) => update((s) => ({ ...s, imports: s.imports.map((m) => (m.id === id ? { ...m, ...patch, id: m.id } : m)) }));
+  const removeImport = (id: string) => {
+    update((s) => ({ ...s, imports: s.imports.filter((m) => m.id !== id) }));
+    fileBytes.current.delete(id);
+    setFileData((d) => without(d, id));
+  };
+  // listed in the project but not here (still loading, or it could not be fetched)
+  const pendingImports = settings.imports.filter((m) => !fileData[m.id]).map((m) => ({ id: m.id, name: m.name, status: fileStatus[m.id] ?? "The file is not loaded. Remove it and import it again." }));
+  const zoomImport = (id: string) => { const b = bboxOf(id); if (b) mapRef.current?.fitBox(b); else toast({ kind: "error", title: "Choose a coordinate system that places the file first" }); };
+  const areaFromImport = (id: string) => {
+    const b = bboxOf(id);
+    if (!b) { toast({ kind: "error", title: "Choose a coordinate system that places the file first" }); return; }
+    const f = imports.find((x) => x.id === id);
+    if (f && (f.crs.kind === "local-sw" || f.crs.kind === "local-center")) { toast({ kind: "info", title: "This file is placed from the area", body: "With a local coordinate system the file moves with the area. Choose WGS 84, UTM or an EPSG code to place it on the globe." }); return; }
+    const a = clampArea(areaAround(b));
+    setArea(a);
+    mapRef.current?.fitArea(a);
+    toast({ kind: "success", title: "Area set around the file", body: "Generate the preview to load terrain and map layers there." });
+  };
+
+  // --- parcel ------------------------------------------------------------------------------------
+  const P = settings.parcel;
+  const parcelProj = useMemo(() => {
+    if (area) return new Projector(area);
+    if (!P.ring) return null;
+    const c: LngLat = [P.ring.reduce((s, q) => s + q[0], 0) / P.ring.length, P.ring.reduce((s, q) => s + q[1], 0) / P.ring.length];
+    return new Projector({ center: c, width: 1, height: 1 });
+  }, [area, P.ring]);
+  const parcelLocal = useMemo(() => (P.ring && parcelProj ? P.ring.map(([x, y]) => parcelProj.toLocal(x, y) as [number, number]) : null), [P.ring, parcelProj]);
+  const parcelOpts = useMemo(() => ({ setbacks: P.setbacks, kinds: P.kinds, rules: P.rules, levelHeight: settings.buildings.levelHeight }), [P.setbacks, P.kinds, P.rules, settings.buildings.levelHeight]);
+  // geometry right away; streets, buildings and terrain from the engine once the preview is there
+  const parcelGeometry = useMemo(() => (parcelLocal ? analyzeParcel(parcelLocal, parcelOpts) : null), [parcelLocal, parcelOpts]);
+  const parcelOutside = !!(P.ring && (!area || !parcelLocal || parcelLocal.some(([x, y]) => Math.abs(x) > area.width / 2 || Math.abs(y) > area.height / 2)));
+  const parcelKey = ready && parcelLocal && !parcelOutside ? JSON.stringify([dataKey, settings.layers, settings.buildings, parcelLocal, parcelOpts]) : null;
+  const [parcelFull, setParcelFull] = useState<{ key: string; a: ParcelAnalysis } | null>(null);
+  const parcelReq = useRef<string | null>(null);
+  useEffect(() => {
+    const eng = engine.current;
+    if (!parcelKey || !eng || !parcelLocal || parcelFull?.key === parcelKey || parcelReq.current === parcelKey) return;
+    const t = setTimeout(() => {
+      parcelReq.current = parcelKey;
+      eng.call({ type: "parcel", settings, ring: parcelLocal })
+        .then((r) => { if (parcelReq.current === parcelKey) setParcelFull({ key: parcelKey, a: r.analysis }); })
+        .catch(() => { /* the geometry-only analysis stays */ })
+        .finally(() => { if (parcelReq.current === parcelKey) parcelReq.current = null; });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [parcelKey, parcelFull, parcelLocal, settings]);
+  const parcel = parcelFull && parcelFull.key === parcelKey ? parcelFull.a : parcelGeometry;
+  const mapParcel = useMemo<MapParcel | null>(() => {
+    if (!parcel || !parcelProj || !P.ring) return null;
+    const ll = (q: [number, number]) => parcelProj.toLngLat(q[0], q[1]);
+    return {
+      // the ring as the analysis numbers its sides (anticlockwise), so edits and side kinds line up
+      ring: parcel.edges.map((e) => ll(e.a)),
+      buildable: parcel.buildable.map((poly) => poly.map((r) => r.map(ll))),
+      edges: parcel.edges.map((e) => ({ a: ll(e.a), b: ll(e.b), front: e.kind === "front", label: `${e.kind === "front" ? "Front · " : ""}${fmtLength(e.length, P.units)}` })),
+    };
+  }, [parcel, parcelProj, P.ring, P.units]);
+  const parcelUndo = useRef<Pick<Settings["parcel"], "ring" | "kinds" | "source">[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+  const setParcelRing = (ring: LngLat[], source: string) => {
+    update((s) => ({ ...s, parcel: { ...s.parcel, ring: ring.slice(0, 4000).map(([x, y]) => [x, y] as [number, number]), source, kinds: null } }));
+    parcelUndo.current = []; setUndoCount(0);
+    setMode("idle");
+    setTab("parcel");
+  };
+  /** A corner moved, added or removed on the map: the side kinds set by hand follow their sides. */
+  const editParcel = (ring: LngLat[], change: ParcelChange) => {
+    if (ring.length < 3 || ring.length > 4000) return;
+    parcelUndo.current = [...parcelUndo.current.slice(-49), { ring: P.ring, kinds: P.kinds, source: P.source }];
+    setUndoCount(parcelUndo.current.length);
+    update((s) => {
+      let kinds = s.parcel.kinds ? [...s.parcel.kinds] : null;
+      if (kinds && change.insert !== undefined) kinds.splice(change.insert, 0, kinds[(change.insert - 1 + kinds.length) % kinds.length]);
+      if (kinds && change.remove !== undefined) kinds.splice(change.remove, 1);
+      if (kinds && kinds.length !== ring.length) kinds = null;
+      const was = s.parcel.source ?? "Drawn on the map";
+      const source = (was.endsWith(" (edited)") ? was : `${was} (edited)`).slice(-200);
+      return { ...s, parcel: { ...s.parcel, ring: ring.map(([x, y]) => [x, y] as [number, number]), kinds, source } };
+    });
+  };
+  const undoParcel = useCallback(() => {
+    const last = parcelUndo.current.pop();
+    setUndoCount(parcelUndo.current.length);
+    if (last) update((s) => ({ ...s, parcel: { ...s.parcel, ...last } }));
+  }, [update]);
+  // editing ends when the parcel is removed or another tab is opened
+  useEffect(() => {
+    if (mode === "edit-parcel" && (!P.ring || tab !== "parcel")) setMode("idle");
+  }, [mode, P.ring, tab]);
+  useEffect(() => {
+    if (mode !== "edit-parcel") return;
+    const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && (e.code === "KeyZ" || e.key.toLowerCase() === "z") && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); undoParcel(); } };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [mode, undoParcel]);
+  const parcelBox = (): [number, number, number, number] | null => (P.ring ? [Math.min(...P.ring.map((q) => q[0])), Math.min(...P.ring.map((q) => q[1])), Math.max(...P.ring.map((q) => q[0])), Math.max(...P.ring.map((q) => q[1]))] : null);
+
+  // the imported files that are switched on for the diagrams, in local metres
+  const overlay = useMemo(() => {
+    const prims: DPrim[] = [];
+    const legend: LegendItem[] = [];
+    if (!area) return { prims, legend, key: "" };
+    const p = new Projector(area);
+    if (P.onDiagrams && parcel && P.ring) {
+      prims.push({ t: "poly", rings: [P.ring.map(([x, y]) => p.toLocal(x, y))], stroke: "#e5532a", width: { mm: 0.6 } });
+      for (const poly of parcel.buildable) prims.push({ t: "poly", rings: poly, stroke: "#2f9e44", width: { mm: 0.35 }, dash: [1.2, 0.8] });
+      legend.push({ label: "Parcel", color: "#e5532a", kind: "line" });
+      if (parcel.buildable.length && parcel.buildableArea < parcel.area - 0.5) legend.push({ label: "Buildable area (setbacks)", color: "#2f9e44", kind: "dash" });
+    }
+    const L = (pts: number[][]) => pts.map(([x, y]) => p.toLocal(x, y));
+    for (const { f, out } of projectedImports) {
+      if (!f.onDiagrams || !("fc" in out)) continue;
+      const lines = new Map<string, [number, number][][]>();
+      let first: string | null = null;
+      for (const ft of out.fc.features) {
+        const layer = ft.properties.layer;
+        if (f.hidden.includes(layer) || ft.properties.text !== undefined) continue;
+        const own = f.colors[layer] ?? ft.properties.color ?? "#d0632f";
+        const c = own.toLowerCase() === "#ffffff" ? "#1f2328" : own;
+        first ??= c;
+        const g = ft.geometry;
+        if (g.type === "Polygon") prims.push({ t: "poly", rings: g.coordinates.map((r) => L(r.slice(0, -1))), stroke: c, width: { mm: 0.45 } });
+        else if (g.type === "LineString") { const arr = lines.get(c) ?? []; arr.push(L(g.coordinates)); lines.set(c, arr); }
+        else { const [x, y] = p.toLocal(g.coordinates[0], g.coordinates[1]); prims.push({ t: "mark", x, y, color: c }); }
+      }
+      for (const [c, pts] of lines) prims.push({ t: "line", pts, stroke: c, width: { mm: 0.35 } });
+      if (first) legend.push({ label: f.name.replace(/\.[^.]+$/, ""), color: first, kind: "line" });
+    }
+    const key = JSON.stringify([areaKey, projectedImports.filter((x) => x.f.onDiagrams).map(({ f }) => [f.id, f.hidden, f.colors, f.crs, f.units]), P.onDiagrams ? [P.ring, parcel?.buildableArea] : null]);
+    return { prims, legend, key };
+  }, [projectedImports, area, areaKey, P.onDiagrams, P.ring, parcel]);
+  const withOverlay = useCallback((d: Diagram): Diagram => (d.kind === "sketch" || !overlay.legend.length ? d : { ...d, legend: [...d.legend, ...overlay.legend] }), [overlay]);
+
+  // --- site analysis -----------------------------------------------------------------------------
+  const AN = settings.analysis;
+  const maxR = area ? maxRadius(area.width, area.height) : 100;
+  const radius = area ? Math.min(maxR, AN.radius ?? defaultRadius(area.width, area.height)) : 100;
+  const nextYear = useMemo(() => (tz ? seasonDates(localParts(openedAt, tz).y + 1, tz) : null), [tz, openedAt]);
+  const shadowDate: IsoDate | null = AN.shadowDate ?? (seasons && nextYear && todayLocal ? upcoming([seasons.march, seasons.june, seasons.september, seasons.december, nextYear.march], todayLocal) : null);
+  // wind records for the site, fetched once per place when a wind rose is wanted
+  const windAt = area ? `${area.center[1].toFixed(1)},${area.center[0].toFixed(1)}` : null;
+  const [windData, setWindData] = useState<{ at: string; climate: WindClimate | null; error: string | null } | null>(null);
+  const windFlight = useRef<{ at: string; p: Promise<WindClimate | null> } | null>(null);
+  const climate = windData && windData.at === windAt ? windData.climate : null;
+  const loadWind = useCallback((): Promise<WindClimate | null> => {
+    if (!area || !windAt) return Promise.resolve(null);
+    if (windFlight.current?.at === windAt) return windFlight.current.p;
+    const at = windAt;
+    const p = api<{ climate: WindClimate }>(`/api/wind?lat=${area.center[1].toFixed(4)}&lng=${area.center[0].toFixed(4)}`)
+      .then((r) => { setWindData({ at, climate: r.climate, error: null }); return r.climate; })
+      .catch((e) => { setWindData({ at, climate: null, error: e instanceof Error ? e.message : "Wind records are unavailable." }); if (windFlight.current?.at === at) windFlight.current = null; return null; });
+    windFlight.current = { at, p };
+    return p;
+  }, [area, windAt]);
+  const wantWind = tab === "analysis" && ready && (AN.kind === "wind" || (AN.scope === "all" && AN.sheetKinds.includes("wind")));
+  useEffect(() => { if (wantWind && windAt && windData?.at !== windAt) void loadWind(); }, [wantWind, windAt, windData, loadWind]);
+  const windStatus = !windAt || !wantWind ? null : climate ? { status: "ready" as const, text: `Records for ${climate.years[0]}–${climate.years[1]} near ${climate.lat.toFixed(1)}°, ${climate.lng.toFixed(1)}°.` }
+    : windData?.at === windAt && windData.error ? { status: "error" as const, text: windData.error } : { status: "loading" as const, text: "Loading wind records…" };
+  const diagramOpts = useMemo<DiagramOptions>(() => ({
+    radius, shape: AN.shape, walkSpeed: AN.walkSpeed, walkMinutes: AN.walkMinutes ?? autoWalkMinutes(radius, AN.walkSpeed),
+    suns: area && tz && shadowDate ? shadowSuns(shadowDate, AN.shadowTime, AN.shadowExtra, area.center[1], area.center[0], tz) : [],
+    when: shadowDate ? whenLabel(shadowDate) : undefined,
+    wind: climate ? { climate, season: AN.windSeason } : null,
+  }), [radius, AN.shape, AN.walkSpeed, AN.walkMinutes, AN.shadowTime, AN.shadowExtra, area, tz, shadowDate, climate, AN.windSeason]);
+  const sceneKey = ready ? JSON.stringify([dataKey, settings.layers, settings.contours, settings.buildings]) : null;
+  const diagKey = sceneKey ? JSON.stringify([sceneKey, AN.kind, { ...diagramOpts, wind: climate ? [windAt, AN.windSeason] : null }]) : null;
+  const sketchModelKey = sceneKey && AN.kind === "sketch" ? JSON.stringify([sceneKey, settings.terrain, radius, AN.shape]) : null;
+  const sketchKey = sketchModelKey ? `${sketchModelKey}|${AN.sketchView}` : null;
+  const cardKey = diagKey ? JSON.stringify([diagKey, sketchKey, AN.paper, name, placeName, overlay.key]) : null;
+  const siteInfo = useMemo(() => ({
+    site: [name.trim() && name.trim() !== "Untitled site" ? name.trim() : null, placeName].filter(Boolean).join(" — ") || "Site",
+    lat: area?.center[1] ?? 0, lng: area?.center[0] ?? 0,
+  }), [name, placeName, area]);
+  const circle = useMemo(() => {
+    if (tab !== "analysis" || !area) return null;
+    const p = new Projector(area);
+    if (AN.shape === "square") return ([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]] as const).map(([x, y]) => p.toLngLat(x * radius, y * radius));
+    return Array.from({ length: 129 }, (_, i) => p.toLngLat(radius * Math.cos((i / 128) * 2 * Math.PI), radius * Math.sin((i / 128) * 2 * Math.PI)));
+  }, [tab, area, radius, AN.shape]);
+  const frameText = AN.shape === "square" ? `square ${(2 * radius).toLocaleString("en-US")} × ${(2 * radius).toLocaleString("en-US")} m` : `radius ${radius.toLocaleString("en-US")} m`;
+  const withNote = useCallback((d: Diagram): Diagram => (d.kind === "sketch" ? { ...d, note: `Seen from the ${VIEW_NAME[AN.sketchView]}, 35° above the horizon. ${d.note}` } : d), [AN.sketchView]);
+
+  // the diagram for the preview, a moment after the last change
+  const diagReq = useRef<string | null>(null);
+  useEffect(() => {
+    const eng = engine.current;
+    if (tab !== "analysis" || !diagKey || !eng || diagram?.key === diagKey || diagReq.current === diagKey) return;
+    const t = setTimeout(() => {
+      diagReq.current = diagKey;
+      eng.call({ type: "diagram", settings, kind: AN.kind, options: diagramOpts })
+        .then((r) => { if (diagReq.current === diagKey) setDiagram({ key: diagKey, d: r.diagram }); })
+        .catch((e) => { if (diagReq.current === diagKey) toast({ kind: "error", title: "The diagram could not be drawn", body: e instanceof Error ? e.message : undefined }); })
+        .finally(() => { if (diagReq.current === diagKey) diagReq.current = null; });
+    }, 200);
+    return () => clearTimeout(t);
+  }, [tab, diagKey, diagram, settings, AN.kind, diagramOpts, toast]);
+  // the 3D sketch: the model inside the circle, then a picture of it
+  const sketchReq = useRef<string | null>(null);
+  useEffect(() => {
+    const eng = engine.current;
+    if (tab !== "analysis" || !sketchModelKey || !eng || sketchModel?.key === sketchModelKey || sketchReq.current === sketchModelKey) return;
+    const t = setTimeout(() => {
+      sketchReq.current = sketchModelKey;
+      eng.call({ type: "sketchModel", settings, radius, square: AN.shape === "square" })
+        .then((r) => { if (sketchReq.current === sketchModelKey) setSketchModel({ key: sketchModelKey, model: r.model }); })
+        .catch((e) => { if (sketchReq.current === sketchModelKey) toast({ kind: "error", title: "The 3D sketch could not be built", body: e instanceof Error ? e.message : undefined }); })
+        .finally(() => { if (sketchReq.current === sketchModelKey) sketchReq.current = null; });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [tab, sketchModelKey, sketchModel, settings, radius, AN.shape, toast]);
+  useEffect(() => {
+    if (tab !== "analysis" || !sketchKey || !sketchModel || sketchModel.key !== sketchModelKey || sketch?.key === sketchKey) return;
+    let live = true;
+    void (async () => {
+      const [{ sketchCanvas }, { canvasPng }] = await Promise.all([import("./analysis/sketch"), import("@/lib/client/paper")]);
+      if (!live) return;
+      const png = await canvasPng(sketchCanvas(sketchModel.model, AN.sketchView, 1400, AN.shape === "square"));
+      if (live) setSketch({ key: sketchKey, png });
+    })().catch((e) => { if (live) toast({ kind: "error", title: "The 3D sketch could not be drawn", body: e instanceof Error ? e.message : undefined }); });
+    return () => { live = false; };
+  }, [tab, sketchKey, sketchModelKey, sketchModel, sketch, AN.sketchView, AN.shape, toast]);
+  // the card itself, drawn as the export will be
+  useEffect(() => {
+    if (tab !== "analysis" || !cardKey || !diagram || diagram.key !== diagKey || cardUrl?.key === cardKey) return;
+    if (sketchKey && sketch?.key !== sketchKey) return;
+    let live = true;
+    void import("./analysis/card").then(({ cardPage, pageSvg }) => {
+      if (!live) return;
+      const page = cardPage(withOverlay(withNote(diagram.d)), siteInfo, AN.paper, sketchKey ? sketch!.png : null, overlay.prims);
+      const url = URL.createObjectURL(new Blob([pageSvg(page)], { type: "image/svg+xml" }));
+      setCardUrl((old) => { if (old) URL.revokeObjectURL(old.url); return { key: cardKey, url }; });
+    });
+    return () => { live = false; };
+  }, [tab, cardKey, diagKey, diagram, sketchKey, sketch, cardUrl, siteInfo, AN.paper, withNote, withOverlay, overlay]);
+
+  const downloadAnalysis = async () => {
+    const eng = engine.current;
+    if (!eng || !ready || !area || analysisBusy) return;
+    setAnalysisBusy(true);
+    try {
+      const card = await import("./analysis/card");
+      const kinds = AN.scope === "all" ? DIAGRAM_KINDS.filter((k) => AN.sheetKinds.includes(k)) : [AN.kind];
+      let opts = diagramOpts;
+      if (kinds.includes("wind") && !opts.wind) {
+        setAnalysisProgress("Loading wind records…");
+        const c = await loadWind();
+        if (c) opts = { ...opts, wind: { climate: c, season: AN.windSeason } };
+      }
+      const ds: Diagram[] = [];
+      for (const [i, k] of kinds.entries()) {
+        setAnalysisProgress(kinds.length > 1 ? `Drawing ${i + 1} of ${kinds.length}…` : "Drawing…");
+        ds.push(withNote((await eng.call({ type: "diagram", settings, kind: k, options: opts })).diagram));
+      }
+      let png: Uint8Array | null = null;
+      if (kinds.includes("sketch")) {
+        setAnalysisProgress("Drawing the 3D sketch…");
+        const key = JSON.stringify([sceneKey, settings.terrain, radius, AN.shape]);
+        const model = sketchModel?.key === key ? sketchModel.model : (await eng.call({ type: "sketchModel", settings, radius, square: AN.shape === "square" })).model;
+        const [{ sketchCanvas }, { canvasPng }] = await Promise.all([import("./analysis/sketch"), import("@/lib/client/paper")]);
+        png = await canvasPng(sketchCanvas(model, AN.sketchView, 2400, AN.shape === "square"));
+      }
+      setAnalysisProgress("Writing files…");
+      const notes = ds.filter((d) => ["heights", "use", "age", "walk", "noise", "shadow", "wind", "slope"].includes(d.kind)).map((d) => `${d.title}: ${d.note}`);
+      if (figures?.key === figuresKey) {
+        const F = figures.f;
+        notes.unshift(`Site figures: ${Math.round(F.frameArea).toLocaleString("en-US")} m² frame, ${F.buildings} buildings, coverage ${(F.coverage * 100).toFixed(1)} %, floor area ratio ${F.far.toFixed(2)} (estimated; ${Math.round(F.mappedShare * 100)} % of heights mapped), green ${(F.greenShare * 100).toFixed(1)} %.`);
+      }
+      const page = AN.scope === "all" ? card.sheetPage(ds.map(withOverlay), siteInfo, AN.paper, png, notes, overlay.prims) : card.cardPage(withOverlay(ds[0]), siteInfo, AN.paper, png, overlay.prims);
+      const title = name.trim() || "Untitled site";
+      const { slug } = await import("@/lib/client/paper");
+      const f = await card.writePage(page, `${slug(title)}_${AN.scope === "all" ? "site-analysis" : AN.kind}`, `${title} - site analysis`, AN.formats);
+      downloadBlob(f.name, f.data as BlobPart, f.mime);
+      logExport(AN.formats.map((x) => `analysis-${x}`), f.name, f.data.byteLength);
+    } catch (e) {
+      toast({ kind: "error", title: "The analysis sheet could not be drawn", body: e instanceof Error ? e.message : undefined });
+    } finally { setAnalysisBusy(false); setAnalysisProgress(null); }
+  };
+  const cardFresh = !!cardUrl && cardUrl.key === cardKey;
+  // site figures inside the frame
+  const figuresKey = sceneKey ? JSON.stringify([sceneKey, radius, AN.shape]) : null;
+  const [figures, setFigures] = useState<{ key: string; f: SiteFigures } | null>(null);
+  const figReq = useRef<string | null>(null);
+  useEffect(() => {
+    const eng = engine.current;
+    if (tab !== "analysis" || !figuresKey || !eng || figures?.key === figuresKey || figReq.current === figuresKey) return;
+    const t = setTimeout(() => {
+      figReq.current = figuresKey;
+      eng.call({ type: "figures", settings, radius, square: AN.shape === "square" })
+        .then((r) => { if (figReq.current === figuresKey) setFigures({ key: figuresKey, f: r.figures }); })
+        .catch(() => { /* the panel keeps saying it is working them out */ })
+        .finally(() => { if (figReq.current === figuresKey) figReq.current = null; });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [tab, figuresKey, figures, settings, radius, AN.shape]);
+
+  // --- site plan ---------------------------------------------------------------------------------
+  const PL = settings.plan;
+  const [planTool, setPlanTool] = useState<PlanTool>("select");
+  const [planSel, setPlanSel] = useState<string[]>([]);
+  // the plan's 0,0: kept once something is drawn; until then the area centre (or the parcel)
+  const parcelCenter: LngLat | null = P.ring ? [P.ring.reduce((t, q) => t + q[0], 0) / P.ring.length, P.ring.reduce((t, q) => t + q[1], 0) / P.ring.length] : null;
+  const planOrigin: LngLat | null = PL.origin ?? area?.center ?? parcelCenter;
+  const originKey = planOrigin ? `${planOrigin[0]},${planOrigin[1]}` : null;
+  const planProj = useMemo(() => (originKey ? new Projector({ center: originKey.split(",").map(Number) as LngLat, width: 100, height: 100 }) : null), [originKey]);
+  const planNow = useRef(PL);
+  const originNow = useRef(planOrigin);
+  useEffect(() => { planNow.current = PL; originNow.current = planOrigin; });
+  const planHist = useRef<{ past: Plan[]; future: Plan[]; key: string | null; at: number }>({ past: [], future: [], key: null, at: 0 });
+  const [planHistSize, setPlanHistSize] = useState({ past: 0, future: 0 });
+  const syncHist = () => setPlanHistSize({ past: planHist.current.past.length, future: planHist.current.future.length });
+  /** A drawing step: kept for undo; quick repeats with the same key (a slider) are one step. */
+  const commitPlan = useCallback((next: Plan, key?: string) => {
+    const h = planHist.current, now = Date.now(), cur = planNow.current;
+    if (!(key && key === h.key && now - h.at < 1500)) h.past = [...h.past.slice(-99), cur];
+    h.future = []; h.key = key ?? null; h.at = now;
+    const plan: Plan = { ...next, origin: next.origin ?? originNow.current };
+    planNow.current = plan;
+    update((s) => ({ ...s, plan }));
+    setPlanHistSize({ past: h.past.length, future: 0 });
+  }, [update]);
+  const prefsPlan = useCallback((patch: Partial<Plan>) => {
+    const plan = { ...planNow.current, ...patch };
+    planNow.current = plan;
+    update((s) => ({ ...s, plan }));
+  }, [update]);
+  const stepPlan = useCallback((back: boolean) => {
+    const h = planHist.current;
+    const to = back ? h.past.pop() : h.future.pop();
+    if (!to) return;
+    (back ? h.future : h.past).push(planNow.current);
+    h.key = null;
+    planNow.current = to;
+    update((s) => ({ ...s, plan: to }));
+    setPlanSel((sel) => sel.filter((id) => to.elements.some((e) => e.id === id)));
+    syncHist();
+  }, [update]);
+  const planClip = useRef<PlanElement[]>([]);
+  const planActions = useMemo(() => {
+    const usable = (pl: Plan) => new Set(pl.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+    const chosen = () => { const pl = planNow.current, ok = usable(pl), ids = new Set(planSel); return pl.elements.filter((e) => ids.has(e.id) && ok.has(e.layer)); };
+    // copies land a little down and to the right, by about a twentieth of their size
+    const offsetFor = (els: PlanElement[]) => { const b = unionBox(els.map(elementBox)); const d = b ? Math.max(0.5, Math.hypot(b[2] - b[0], b[3] - b[1]) / 20) : 1; const k = [0.5, 1, 2, 5, 10, 20, 50].find((v) => v >= d) ?? 50; return k; };
+    const clones = (els: PlanElement[], d: number, pl: Plan) => {
+      const ok = usable(pl);
+      return els.map((e) => ({ ...moveElement(e, d, -d), id: newId(), layer: ok.has(e.layer) ? e.layer : pl.active }));
+    };
+    return {
+      remove: () => { const pl = planNow.current, gone = new Set(chosen().map((e) => e.id)); if (!gone.size) return; commitPlan({ ...pl, elements: pl.elements.filter((e) => !gone.has(e.id)) }); setPlanSel([]); },
+      duplicate: () => { const pl = planNow.current, els = chosen(); if (!els.length || pl.elements.length + els.length > MAX_PLAN_ELEMENTS) return; const c = clones(els, offsetFor(els), pl); commitPlan({ ...pl, elements: [...pl.elements, ...c] }); setPlanSel(c.map((e) => e.id)); },
+      copy: () => { planClip.current = chosen(); },
+      paste: () => { const pl = planNow.current, els = planClip.current; if (!els.length || pl.elements.length + els.length > MAX_PLAN_ELEMENTS) return; const c = clones(els, offsetFor(els), pl); commitPlan({ ...pl, elements: [...pl.elements, ...c] }); setPlanSel(c.map((e) => e.id)); },
+      selectAll: () => { const pl = planNow.current, ok = usable(pl); setPlanSel(pl.elements.filter((e) => ok.has(e.layer)).map((e) => e.id)); },
+      nudge: (dx: number, dy: number) => { const pl = planNow.current, ids = new Set(chosen().map((e) => e.id)); if (!ids.size) return; commitPlan({ ...pl, elements: pl.elements.map((e) => (ids.has(e.id) ? moveElement(e, dx, dy) : e)) }, `nudge:${[...ids].join(",")}`); },
+    };
+  }, [planSel, commitPlan]);
+
+  // the plan's cleared areas, as a value that only changes when they do (the surroundings are rebuilt then)
+  const clearSpec = useMemo(() => {
+    const vis = new Set(PL.layers.filter((l) => l.visible).map((l) => l.id));
+    return JSON.stringify(PL.elements.filter((e) => e.kind === "clear" && vis.has(e.layer)).map((e) => ({ pts: e.pts, clears: e.clears ?? "trees" })));
+  }, [PL.elements, PL.layers]);
+  // the site under the plan, in plan metres
+  const planUnderlay = useMemo<Underlay>(() => {
+    const none: Underlay = { groups: [], texts: [], points: null, edges: [], fit: null, scene: null, extras: { parcel: null, buildable: [], files: [] } };
+    if (tab !== "plan" || !planProj) return none;
+    const L = (c: number[]): XY => planProj.toLocal(c[0], c[1]);
+    const zones = (JSON.parse(clearSpec) as { pts: [number, number][]; clears: "trees" | "buildings" | "all" }[])
+      .map((z, i) => ({ id: `z${i}`, layer: "z", kind: "clear" as const, pts: z.pts, clears: z.clears, stroke: null, width: 0, dash: "solid" as const, fill: null, fillOpacity: 1, opacity: 1 }));
+    const clr = clearing(zones, new Set(["z"]));
+    const groups: UnderlayGroup[] = [];
+    const snaps: { p: XY; kind: SnapKind }[] = [];
+    const edges: [XY, XY][] = [];
+    const ringOf = (r: number[][]) => { const out = r.map(L); const a = out[0], b = out[out.length - 1]; if (out.length > 1 && a[0] === b[0] && a[1] === b[1]) out.pop(); return out; };
+    const addEdges = (r: XY[], close: boolean) => { for (let i = 0; i + 1 < r.length; i++) edges.push([r[i], r[i + 1]]); if (close && r.length > 2) edges.push([r[r.length - 1], r[0]]); };
+    const pv = ready || stale ? preview : null;
+    let scene: PresentScene | null = null;
+    if (pv && PL.show.context) {
+      scene = { areas: [], roads: [], paths: [], rails: [], rivers: [], buildings: [], trees: [] };
+      for (const a of pv.areas) if (a.geometry.type === "Polygon") scene.areas.push({ rings: a.geometry.coordinates.map(ringOf), kind: a.properties.kind === "water" ? "water" : ["forest", "wood", "scrub"].includes(String(a.properties.cls)) ? "wood" : "green" });
+      for (const b of pv.buildings) {
+        if (b.geometry.type !== "Polygon") continue;
+        const rings = b.geometry.coordinates.map(ringOf);
+        if (clr.count && rings[0]?.length && clr.building(ringCenter(rings[0]))) continue;
+        scene.buildings.push({ rings, h: Math.max(2, Number(b.properties.height) || 7) });
+      }
+      for (const t of pv.trees.slice(0, 20_000)) {
+        if (t.geometry.type !== "Point") continue;
+        const p = L(t.geometry.coordinates);
+        if (clr.count && clr.tree(p)) continue;
+        const h = Math.max(3, Number(t.properties.height) || 8);
+        scene.trees.push({ p, r: Math.min(8, Math.max(1.5, h * 0.32)), h });
+      }
+    }
+    if (pv && PL.show.context) {
+      const water: XY[][] = [], green: XY[][] = [];
+      for (const a of pv.areas) if (a.geometry.type === "Polygon") (a.properties.kind === "water" ? water : green).push(...a.geometry.coordinates.map(ringOf));
+      groups.push({ key: "green", rings: green, closed: true, fill: "#e8f0e0" }, { key: "water", rings: water, closed: true, fill: "#dce9f4" });
+      const roads = new Map<number, XY[][]>(), paths: XY[][] = [], rails: XY[][] = [], rivers: XY[][] = [];
+      for (const l of pv.lines) {
+        if (l.geometry.type !== "LineString" || l.properties.tunnel) continue;
+        const pts = l.geometry.coordinates.map(L), cls = String(l.properties.cls);
+        if (l.properties.kind === "railway") rails.push(pts);
+        else if (l.properties.kind === "waterway") rivers.push(pts);
+        else if (["footway", "path", "cycleway", "steps", "pedestrian", "track", "bridleway", "corridor"].includes(cls)) paths.push(pts);
+        else { const w = BRIDGE_WIDTH[cls] ?? 6; roads.set(w, [...(roads.get(w) ?? []), pts]); }
+      }
+      for (const [w, rings] of roads) groups.push({ key: `road-${w}`, rings, closed: false, stroke: "#e6e7e9", m: w });
+      if (scene) {
+        for (const [w, rings] of roads) for (const pts of rings) scene.roads.push({ pts, w });
+        scene.paths = paths; scene.rails = rails;
+        scene.rivers = rivers.map((pts) => ({ pts, w: 4 }));
+      }
+      groups.push({ key: "paths", rings: paths, closed: false, stroke: "#c3c7cc", px: 0.9, dash: [3, 3] }, { key: "rail", rings: rails, closed: false, stroke: "#9aa0a8", px: 1.2, dash: [8, 4] }, { key: "rivers", rings: rivers, closed: false, stroke: "#b5d1ea", px: 2 });
+      const blds: XY[][] = [];
+      for (const b of pv.buildings) {
+        if (b.geometry.type !== "Polygon") continue;
+        const rings = b.geometry.coordinates.map(ringOf);
+        if (clr.count && rings[0]?.length && clr.building(ringCenter(rings[0]))) continue;
+        blds.push(...rings);
+        for (const r of rings) { for (const p of r) snaps.push({ p, kind: "point" }); addEdges(r, true); }
+      }
+      groups.push({ key: "buildings", rings: blds, closed: true, fill: "#dcdee1", stroke: "#a9adb3", px: 0.8 });
+    }
+    if (pv && PL.show.contours) {
+      const minor: XY[][] = [], major: XY[][] = [];
+      for (const c of pv.contours) if (c.geometry.type === "LineString") (c.properties.index ? major : minor).push(c.geometry.coordinates.map(L));
+      groups.push({ key: "contours", rings: minor, closed: false, stroke: "#dcc6ae", px: 0.7 }, { key: "contours-index", rings: major, closed: false, stroke: "#c9a882", px: 1.1 });
+    }
+    if (PL.show.parcel && mapParcel) {
+      const ring = mapParcel.ring.map(L);
+      groups.push({ key: "buildable", rings: mapParcel.buildable.flatMap((poly) => poly.map((r) => r.map(L))), closed: true, stroke: "#2f9e44", px: 1.2, dash: [6, 4] });
+      groups.push({ key: "parcel", rings: [ring], closed: true, stroke: "#e5532a", px: 2 });
+      for (const p of ring) snaps.push({ p, kind: "point" });
+      addEdges(ring, true);
+    }
+    const texts: Underlay["texts"] = [];
+    if (PL.show.files) {
+      for (const { f, out } of projectedImports) {
+        if (!("fc" in out) || !f.visible || PL.hiddenFiles.includes(f.id)) continue;
+        const byColor = new Map<string, { lines: XY[][]; polys: XY[][]; dots: XY[][] }>();
+        for (const ft of out.fc.features) {
+          const layer = ft.properties.layer;
+          if (f.hidden.includes(layer)) continue;
+          const own = f.colors[layer] ?? ft.properties.color ?? "#d0632f";
+          const c = own.toLowerCase() === "#ffffff" ? "#1f2328" : own;
+          const g = ft.geometry;
+          if (ft.properties.text !== undefined && g.type === "Point") { texts.push({ at: L(g.coordinates), text: String(ft.properties.text), size: Number(ft.properties.h ?? 1), angle: Number(ft.properties.rot ?? 0), color: c }); continue; }
+          const bucket = byColor.get(c) ?? { lines: [], polys: [], dots: [] };
+          byColor.set(c, bucket);
+          if (g.type === "Polygon") { const rings = g.coordinates.map(ringOf); bucket.polys.push(...rings); for (const r of rings) { if (snaps.length < 200_000) for (const p of r) snaps.push({ p, kind: "point" }); if (edges.length < 150_000) addEdges(r, true); } }
+          else if (g.type === "LineString") { const r = g.coordinates.map(L); bucket.lines.push(r); if (snaps.length < 200_000) for (const p of r) snaps.push({ p, kind: "point" }); if (edges.length < 150_000) addEdges(r, false); }
+          else { const [x, y] = L(g.coordinates); bucket.dots.push([[x - 0.25, y], [x + 0.25, y]], [[x, y - 0.25], [x, y + 0.25]]); snaps.push({ p: [x, y], kind: "point" }); }
+        }
+        for (const [c, b] of byColor) {
+          groups.push({ key: `f-${f.id}-${c}-p`, rings: b.polys, closed: true, stroke: c, px: 1, alpha: f.opacity });
+          groups.push({ key: `f-${f.id}-${c}-l`, rings: [...b.lines, ...b.dots], closed: false, stroke: c, px: 1, alpha: f.opacity });
+        }
+      }
+    }
+    let fit: PlanBox | null = null;
+    if (mapParcel) { const r = mapParcel.ring.map(L); fit = [Math.min(...r.map((q) => q[0])), Math.min(...r.map((q) => q[1])), Math.max(...r.map((q) => q[0])), Math.max(...r.map((q) => q[1]))]; }
+    else if (area) { const r = new Projector(area).cornersLngLat().map(L); fit = [Math.min(...r.map((q) => q[0])), Math.min(...r.map((q) => q[1])), Math.max(...r.map((q) => q[0])), Math.max(...r.map((q) => q[1]))]; }
+    const fileGroups = groups.filter((x) => x.key.startsWith("f-"));
+    const extras = {
+      parcel: PL.show.parcel && mapParcel ? mapParcel.ring.map(L) : null,
+      buildable: PL.show.parcel && mapParcel ? mapParcel.buildable.flatMap((poly) => poly.map((r) => r.map(L))) : [],
+      files: fileGroups,
+    };
+    return { groups, texts, points: snaps.length ? new PointIndex(snaps) : null, edges, fit, scene, extras };
+  }, [tab, planProj, ready, stale, preview, PL.show, PL.hiddenFiles, mapParcel, projectedImports, area, clearSpec]);
+
+  const [planExporting, setPlanExporting] = useState(false);
+  const exportPlan = async () => {
+    if (planExporting) return;
+    setPlanExporting(true);
+    try {
+      const { renderPlanSheet } = await import("./plan/export");
+      const f = await renderPlanSheet({
+        plan: planNow.current, groups: planUnderlay.groups, texts: planUnderlay.texts, scene: planUnderlay.scene, extras: planUnderlay.extras, fit: planUnderlay.fit,
+        title: name.trim() && name.trim() !== "Untitled site" ? name.trim() : "Site plan", site: siteInfo.site, crs: planCrsNote(originNow.current), osm: !!planUnderlay.scene || planUnderlay.groups.some((g) => !g.key.startsWith("f-") && g.key !== "parcel" && g.key !== "buildable"),
+      });
+      downloadBlob(f.name, f.data as BlobPart, f.mime);
+      logExport([`plan-${planNow.current.sheet.format}`], f.name, f.data.byteLength);
+      const sh = planNow.current.sheet;
+      const res = f.dpi == null ? "vector" : `${f.dpi} dpi${f.dpiCapped ? ` (the most this browser can draw at ${sh.paper}; ${sh.dpi} was asked)` : ""}`;
+      toast({ kind: f.fits && !f.dpiCapped ? "success" : "info", title: "Plan downloaded", body: `Scale 1:${f.scale.toLocaleString("en-US")} at ${sh.paper}, ${res}.${f.fits ? "" : " The drawing is larger than the frame at this scale, so its edges are cut off."}` });
+    } catch (e) {
+      toast({ kind: "error", title: "The plan could not be drawn", body: e instanceof Error ? e.message : undefined });
+    } finally { setPlanExporting(false); }
+  };
+
+  /** An imported file copied into the plan: one editable layer per file layer, in the file's colours. */
+  const copyFileToPlan = (id: string) => {
+    const hit = projectedImports.find((x) => x.f.id === id);
+    if (!hit || !("fc" in hit.out) || !planProj) return;
+    const { f } = hit, pl = planNow.current;
+    const L = (c: number[]): XY => roundPt(planProj.toLocal(c[0], c[1]));
+    const base = f.name.replace(/\.[^.]+$/, "");
+    const layers = new Map<string, PlanLayer>();
+    const elements: PlanElement[] = [];
+    let points = planPoints(pl), cut = false;
+    const room = (n: number) => { if (pl.elements.length + elements.length >= MAX_PLAN_ELEMENTS || points + n > MAX_PLAN_POINTS) { cut = true; return false; } points += n; return true; };
+    const style = (c: string) => ({ stroke: c, width: 0.25, dash: "solid" as const, fill: null, fillOpacity: 0.35, opacity: 1 });
+    for (const ft of hit.out.fc.features) {
+      const name = ft.properties.layer;
+      if (f.hidden.includes(name)) continue;
+      const own = f.colors[name] ?? ft.properties.color ?? "#d0632f";
+      const c = own.toLowerCase() === "#ffffff" ? "#1f2328" : own;
+      let layer = layers.get(name);
+      if (!layer) { layer = { id: newId("l"), name: `${base} · ${name}`.slice(0, 80), visible: true, locked: false, opacity: 1, color: c }; layers.set(name, layer); }
+      const g = ft.geometry;
+      if (g.type === "Point") {
+        if (!room(1)) break;
+        if (ft.properties.text !== undefined) elements.push({ id: newId(), layer: layer.id, kind: "text", pts: [L(g.coordinates)], text: String(ft.properties.text).slice(0, 500) || "·", size: Math.max(0.01, Math.min(1000, Number(ft.properties.h ?? 1))), angle: Math.max(-360, Math.min(360, Number(ft.properties.rot ?? 0))), ...style(c), stroke: null, width: 0, fill: c, fillOpacity: 1 });
+        else elements.push({ id: newId(), layer: layer.id, kind: "circle", pts: [L(g.coordinates)], r: 0.15, ...style(c) });
+      } else if (g.type === "LineString") {
+        const pts = g.coordinates.map(L);
+        for (let i = 0; i < pts.length - 1; i += MAX_ELEMENT_POINTS - 1) {
+          const part = pts.slice(i, i + MAX_ELEMENT_POINTS);
+          if (part.length < 2 || !room(part.length)) break;
+          elements.push({ id: newId(), layer: layer.id, kind: "polyline", pts: part, ...style(c) });
+        }
+      } else {
+        for (const r of g.coordinates) {
+          const pts = r.slice(0, -1).map(L).slice(0, MAX_ELEMENT_POINTS);
+          if (pts.length < 3 || !room(pts.length)) break;
+          elements.push({ id: newId(), layer: layer.id, kind: "polygon", pts, ...style(c) });
+        }
+      }
+      if (cut) break;
+    }
+    const used = new Set(elements.map((e) => e.layer));
+    const newLayers = [...layers.values()].filter((l) => used.has(l.id)).slice(0, Math.max(0, 200 - pl.layers.length));
+    const keep = new Set(newLayers.map((l) => l.id));
+    const kept = elements.filter((e) => keep.has(e.layer));
+    if (!kept.length) { toast({ kind: "info", title: "Nothing to copy", body: "The file has no shown layers with geometry." }); return; }
+    commitPlan({ ...pl, layers: [...pl.layers, ...newLayers], elements: [...pl.elements, ...kept], hiddenFiles: pl.hiddenFiles.includes(id) ? pl.hiddenFiles : [...pl.hiddenFiles, id], active: newLayers[0].id });
+    toast({ kind: cut ? "info" : "success", title: `${f.name} is in the plan`, body: `${kept.length.toLocaleString("en-US")} element${kept.length === 1 ? "" : "s"} on ${newLayers.length} layer${newLayers.length === 1 ? "" : "s"}, ready to edit. The original file is unchanged.${cut ? " The plan's size limit was reached, so part of the file was left out." : ""}` });
+  };
+
+  const activeProfile = activeSection ? profiles[activeSection] : null;
+  const activeSec = sections.find((s) => s.id === activeSection) ?? null;
+
+  const statusLine = useMemo(() => {
+    if (demStatus === "loading") return "Loading terrain…";
+    if (osmStatus === "loading") return "Loading map layers…";
+    if (buildStatus === "loading") return "Building preview…";
+    if (buildStatus === "error" || demStatus === "error") return buildError || "Something went wrong.";
+    if (stale) return "The area changed — generate again to update.";
+    if (ready && stats) return `${stats.contours.toLocaleString("en-US")} contours · ${stats.buildings.toLocaleString("en-US")} buildings · ${stats.minZ.toFixed(0)}–${stats.maxZ.toFixed(0)} m`;
+    return area ? "Ready to generate." : "Choose an area to begin.";
+  }, [demStatus, osmStatus, buildStatus, buildError, stale, ready, stats, area]);
+
+  const TABS: { id: Tab; label: string; icon: typeof MapIcon }[] = [
+    { id: "area", label: "Area", icon: Square },
+    { id: "parcel", label: "Parcel", icon: LandPlot },
+    { id: "layers", label: "Layers", icon: Layers3 },
+    { id: "sections", label: "Sections", icon: ScanLine },
+    { id: "sun", label: "Sun", icon: Sun },
+    { id: "analysis", label: "Analysis", icon: Target },
+    { id: "plan", label: "Plan", icon: PenTool },
+    { id: "export", label: "Export", icon: Download },
+  ];
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 sm:px-4">
+        <span className="hidden sm:block"><Logo href={user ? "/dashboard" : "/"} /></span>
+        <Link href={user ? "/dashboard" : "/"} className="sm:hidden" aria-label="Terraslice home"><LogoMark /></Link>
+        <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
+        <label className="min-w-0 flex-1 sm:max-w-xs">
+          <span className="sr-only">Project name</span>
+          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} className="h-9 w-full truncate rounded-lg border border-transparent bg-transparent px-2 text-sm font-medium hover:border-border focus:border-accent focus:bg-surface focus:outline-none" />
+        </label>
+        <span className="hidden items-center gap-1.5 text-xs text-muted lg:flex" aria-live="polite">
+          {user ? (dirty ? <><CloudOff className="size-3.5" /> Unsaved changes</> : projectId ? <><Cloud className="size-3.5" /> Saved</> : null) : <>Not signed in — exports still work</>}
+        </span>
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button size="sm" variant={dirty || !projectId ? "primary" : "outline"} icon={<Save className="size-4" />} onClick={save} loading={saving} title="Save (Ctrl/Cmd+S)">
+            <span className="hidden sm:inline">{projectId ? "Save" : "Save project"}</span>
+          </Button>
+          <ThemeToggle />
+          {user ? <UserMenu user={user} /> : <ButtonLink href="/login?next=/studio" variant="ghost" size="sm" className="hidden sm:inline-flex">Sign in</ButtonLink>}
+        </div>
+      </header>
+
+      <div className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        <aside className={cn("flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-surface md:w-[380px] md:border-r md:border-t-0", mobilePanel ? "h-[52%] md:h-auto" : "h-auto md:h-auto")} aria-label="Studio controls">
+          <div className="flex shrink-0 items-center border-b border-border">
+            <div role="tablist" aria-label="Studio steps" className="grid flex-1 grid-cols-8">
+              {TABS.map(({ id, label, icon: Icon }) => (
+                <button key={id} role="tab" type="button" aria-selected={tab === id} aria-controls={`panel-${id}`} id={`tab-${id}`} onClick={() => { setTab(id); setMobilePanel(true); }} className={cn("relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium tracking-tight transition-colors sm:text-[11px]", tab === id ? "text-fg" : "text-muted hover:text-fg")}>
+                  <Icon className="size-4" />
+                  {label}
+                  {id === "sections" && sections.length > 0 && <span className="absolute right-3 top-1.5 rounded-full bg-accent px-1.5 text-[10px] text-accent-fg">{sections.length}</span>}
+                  {tab === id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-accent" />}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="px-3 text-muted md:hidden" onClick={() => setMobilePanel((v) => !v)} aria-label={mobilePanel ? "Collapse panel" : "Expand panel"}>
+              <ChevronDown className={cn("size-5 transition-transform", !mobilePanel && "rotate-180")} />
+            </button>
+          </div>
+          <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className={cn("scrollbar-thin min-h-0 flex-1 overflow-y-auto", !mobilePanel && "hidden md:block")}>
+            {tab === "area" && <AreaPanel area={area} setArea={setArea} mode={mode} setMode={setMode} onPlace={onPlace} onUseView={onUseView} onLocate={onLocate} />}
+            {tab === "parcel" && (
+              <ParcelPanel settings={settings} update={update} analysis={parcel} ready={ready && !parcelOutside} hasImports={imports.length > 0} mode={mode} outsideArea={parcelOutside}
+                onDraw={() => setMode((m) => (m === "draw-parcel" ? "idle" : "draw-parcel"))} onPick={() => setMode((m) => (m === "pick-parcel" ? "idle" : "pick-parcel"))}
+                onEdit={() => setMode((m) => (m === "edit-parcel" ? "idle" : "edit-parcel"))} onUndo={undoParcel} canUndo={undoCount > 0}
+                onZoom={() => { const b = parcelBox(); if (b) mapRef.current?.fitBox(b); }}
+                onUseAsArea={() => { const b = parcelBox(); if (!b) return; const a = clampArea(areaAround(b, 0.6)); setArea(a); mapRef.current?.fitArea(a); toast({ kind: "success", title: "Area set around the parcel", body: "Generate the preview to add the streets, buildings and terrain." }); }} />
+            )}
+            {tab === "layers" && (
+              <>
+                <ImportPanel files={imports} pending={pendingImports} busy={importBusy} onFiles={(fs) => void onImportFiles(fs)} onChange={updateImport} onRemove={removeImport} onZoom={zoomImport} onUseAsArea={areaFromImport} errors={importErrors} />
+                <LayersPanel settings={settings} update={update} stats={ready ? stats : null} suggested={suggested} onIntervalTouched={() => { intervalTouched.current = true; }} />
+              </>
+            )}
+            {tab === "sections" && (
+              <SectionsPanel sections={sections} profiles={profiles} active={activeSection} setActive={setActiveSection} mode={mode} setMode={setMode} ready={ready} updateSection={updateSection} removeSection={removeSection} exportSection={doExportSection} busy={sectionBusy} />
+            )}
+            {tab === "sun" && (
+              <SunPanel settings={settings} update={update} ready={ready} stale={stale} tz={tz} center={area ? area.center : null}
+                seasons={defaultSheetDates} sheetDates={sheetDates} busy={sheetBusy} loading={sunLoading || (ready && !sunModel)} onDownload={() => void downloadSheet()} />
+            )}
+            {tab === "analysis" && (
+              <AnalysisPanel settings={settings} update={update} ready={ready} stale={stale} radius={radius} maxR={maxR}
+                seasons={seasons ? [["Mar", seasons.march], ["Jun", seasons.june], ["Sep", seasons.september], ["Dec", seasons.december]].map(([label, date]) => ({ label: `${label} ${Number(date.slice(8))}`, date })) : null}
+                shadowDate={shadowDate} sunLabels={diagramOpts.suns.map((x) => x.label)} walkMinutes={diagramOpts.walkMinutes} wind={windStatus} figures={figures?.key === figuresKey ? figures.f : null}
+                files={imports.map((f) => ({ id: f.id, name: f.name, on: f.onDiagrams, error: importErrors[f.id] }))} onFileToggle={(id, on) => updateImport(id, { onDiagrams: on })} onOpenLayers={() => setTab("layers")} busy={analysisBusy} progress={analysisProgress} onDownload={() => void downloadAnalysis()} />
+            )}
+            {tab === "plan" && (
+              <PlanPanel plan={PL} onCommit={commitPlan} onPrefs={prefsPlan} selection={planSel} setSelection={setPlanSel} hasPreview={!!(ready || stale) && !!preview} hasParcel={!!mapParcel}
+                files={projectedImports.map(({ f, out }) => ({ id: f.id, name: f.name, features: f.parsed.features.length, shown: !PL.hiddenFiles.includes(f.id), placed: "fc" in out }))}
+                onCopyFile={copyFileToPlan} actions={planActions} onExport={() => void exportPlan()} exporting={planExporting} fit={planUnderlay.fit} />
+            )}
+            {tab === "export" && <ExportPanel area={area} settings={settings} update={update} ready={ready} stale={stale} exporting={exporting} onExport={doExport} />}
+          </div>
+          <div className={cn("shrink-0 border-t border-border bg-surface px-4 py-3", tab === "export" && "hidden")}>
+            <Button className="w-full" icon={busy ? undefined : ready ? <RefreshCw className="size-4" /> : <Play className="size-4" />} loading={busy} disabled={!area || busy} onClick={() => void generate()} variant={ready ? "outline" : "primary"}>
+              {busy ? "Working…" : ready ? "Regenerate" : stale ? "Generate again" : "Generate preview"}
+            </Button>
+            <p className={cn("mt-2 line-clamp-2 text-xs", buildStatus === "error" || demStatus === "error" ? "text-danger" : "text-muted")} aria-live="polite">{statusLine}</p>
+            {osmStatus === "error" && ready && <button type="button" onClick={() => void retryOsm()} className="mt-1 text-xs font-medium text-accent hover:underline">Retry map layers</button>}
+            {osmNote && osmStatus === "ready" && <p className="mt-1 line-clamp-2 text-[11px] text-warning" title={osmNote}>{osmNote}</p>}
+          </div>
+        </aside>
+
+        <div className="relative min-h-0 flex-1">
+          <MapView
+            ref={mapRef}
+            area={area}
+            onAreaChange={(a) => { setArea(a); }}
+            mode={mode}
+            onModeDone={() => setMode("idle")}
+            sections={sections}
+            activeSection={activeSection}
+            onSectionCreate={createSection}
+            onSectionClick={(id) => { setActiveSection(id); setTab("sections"); }}
+            preview={ready || stale ? preview : null}
+            layers={settings.layers}
+            view3d={view3d}
+            exaggeration={settings.terrain.exaggeration}
+            basemap={basemap}
+            dark={dark}
+            onCursor={onCursor}
+            circle={circle}
+            imports={mapImports}
+            onMeasure={setMeasurement}
+            parcel={mapParcel}
+            onParcelEdit={editParcel}
+            onPolygonDone={(ring) => { setParcelRing(ring, "Drawn on the map"); toast({ kind: "success", title: "Parcel drawn", body: "Its size, sides and buildable area are in the Parcel tab." }); }}
+            onPickPolygon={(pick) => { if (!pick) { toast({ kind: "info", title: "No imported shape there", body: "Click inside a closed shape of a file shown on the map." }); return; } setParcelRing(pick.ring, pick.label); toast({ kind: "success", title: "Parcel picked", body: pick.label }); }}
+          />
+
+          {tab === "sun" && ready && sunModel && tz && area && viewDate && seasons && (
+            <div className="absolute inset-0 z-20">
+              <SunView model={sunModel.model} drape={sunDrape?.bitmap ?? sunModel.model.drape} visible={sunVisible} lat={area.center[1]} lng={area.center[0]} tz={tz} date={viewDate} setDate={(d) => { setSunDate(d); }}
+                minutes={sunMinutes} setMinutes={setSunMinutes} dark={dark}
+                seasons={[seasons.march, seasons.june, seasons.september, seasons.december].map((d) => ({ date: d, label: dateLabel(d).replace(/^(\w{3})\w*/, "$1") }))} />
+            </div>
+          )}
+          {tab === "sun" && ready && (!sunModel || !tz) && (
+            <div className="absolute inset-0 z-20 grid place-items-center bg-surface text-sm text-muted"><span className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-accent" /> Building the 3D sun study…</span></div>
+          )}
+
+          {tab === "plan" && (
+            <div className="absolute inset-0 z-20">
+              {planProj ? (
+                <PlanEditor plan={PL} underlay={planUnderlay} tool={planTool} setTool={setPlanTool} selection={planSel} setSelection={setPlanSel}
+                  onCommit={commitPlan} onPrefs={prefsPlan} onUndo={() => stepPlan(true)} onRedo={() => stepPlan(false)} canUndo={planHistSize.past > 0} canRedo={planHistSize.future > 0} actions={planActions} />
+              ) : (
+                <div className="grid size-full place-items-center bg-surface p-6 text-center text-sm text-muted">Choose an area or draw a parcel first: the plan is drawn in metres around it.</div>
+              )}
+            </div>
+          )}
+          {tab === "analysis" && ready && !analysisMap && (
+            <div className="absolute inset-0 z-20 flex flex-col bg-surface-2">
+              <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
+                <p className="truncate text-xs text-muted">Preview of the {settings.analysis.paper} sheet · {frameText}</p>
+                <Button size="xs" variant="outline" icon={<MapIcon className="size-3.5" />} onClick={() => setAnalysisMap(true)}>Show on map</Button>
+              </div>
+              <div className="relative min-h-0 flex-1 p-3 pt-0">
+                {cardUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a generated SVG preview (blob URL)
+                  <img src={cardUrl.url} alt={`${settings.analysis.kind} diagram preview`} data-testid="analysis-card" className={cn("size-full rounded-lg object-contain transition-opacity", !cardFresh && "opacity-60")} />
+                ) : null}
+                {!cardFresh && (
+                  <div className="absolute inset-0 grid place-items-center"><span className="flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-muted shadow-soft"><Loader2 className="size-4 animate-spin text-accent" /> Drawing the diagram…</span></div>
+                )}
+              </div>
+            </div>
+          )}
+          {tab === "analysis" && ready && analysisMap && (
+            <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2">
+              <Button size="sm" onClick={() => setAnalysisMap(false)} icon={<Target className="size-4" />} className="shadow-float">Show the diagram</Button>
+            </div>
+          )}
+
+          {mode !== "idle" && (
+            <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3">
+              <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-fg px-4 py-2 text-sm text-bg shadow-float">
+                {mode === "draw-area" ? "Click and drag on the map to draw the area" : mode === "pick-parcel" ? "Click inside a closed shape of an imported file" : mode === "edit-parcel" ? (
+                  <span data-testid="parcel-edit-readout">Drag a corner to move it · drag a middle dot to add a corner · double-click a corner to remove it</span>
+                ) : mode === "draw-parcel" ? (
+                  <span data-testid="parcel-readout" className="tabular-nums">{measurement && measurement.points >= 2 ? <>Area {formatArea(measurement.area)} · click the first corner or double-click to finish</> : "Click the corners of the parcel; click the first corner to finish"}</span>
+                ) : mode === "measure" ? (
+                  measurement ? (
+                    <span data-testid="measure-readout" className="tabular-nums">
+                      {measurement.closed ? <>Area {formatArea(measurement.area)} · perimeter {formatLength(measurement.perimeter)}</> : <>Length {formatLength(measurement.length)}{measurement.area > 0 ? <span className="opacity-70"> · area if closed {formatArea(measurement.area)}</span> : null}</>}
+                    </span>
+                  ) : "Click points to measure. Click the first point to close an area; double-click to finish."
+                ) : "Click the start point, then the end point of the section"}
+                <button type="button" onClick={() => setMode("idle")} className="rounded-full bg-white/15 px-2 py-0.5 text-xs hover:bg-white/25">Esc</button>
+              </div>
+            </div>
+          )}
+
+          <div className="absolute left-3 top-3 z-10 flex flex-col gap-2">
+            <div className="flex rounded-xl border border-border bg-surface p-1 shadow-soft" role="radiogroup" aria-label="Basemap">
+              {([["map", "Map", MapIcon], ["satellite", "Satellite", Cloud], ["plain", "Plain", Square]] as const).map(([v, label, Icon]) => (
+                <button key={v} type="button" role="radio" aria-checked={basemap === v} onClick={() => setBasemap(v)} className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium", basemap === v ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>
+                  <Icon className="size-3.5" />{label}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setView3d((v) => !v)} aria-pressed={view3d} className={cn("flex w-fit items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium shadow-soft", view3d ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-fg")}>
+              {view3d ? <Mountain className="size-3.5" /> : <Box className="size-3.5" />}{view3d ? "3D view on" : "3D view"}
+            </button>
+            <button type="button" onClick={() => setMode((m) => (m === "measure" ? "idle" : "measure"))} aria-pressed={mode === "measure"} className={cn("flex w-fit items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium shadow-soft", mode === "measure" ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-fg")}>
+              <Ruler className="size-3.5" />Measure
+            </button>
+          </div>
+
+          {!area && mode === "idle" && (
+            <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-6">
+              <div className="pointer-events-auto max-w-sm rounded-2xl border border-border bg-surface/95 p-6 text-center shadow-float backdrop-blur">
+                <p className="text-lg font-semibold">Where is your site?</p>
+                <p className="mt-1 text-sm text-muted">Search for a place in the Area panel, or zoom in and draw a rectangle.</p>
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button size="sm" onClick={() => { setTab("area"); setMobilePanel(true); }}>Search a place</Button>
+                  <Button size="sm" variant="outline" onClick={() => setMode("draw-area")}>Draw on map</Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {stale && !busy && (
+            <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2">
+              <Button size="sm" onClick={() => void generate()} icon={<TriangleAlert className="size-4" />} className="shadow-float">Area changed — update preview</Button>
+            </div>
+          )}
+
+          {busy && (
+            <div className="pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-float">
+              <Loader2 className="size-4 animate-spin text-accent" /> {statusLine}
+            </div>
+          )}
+
+          {cursor && (
+            <div className="pointer-events-none absolute bottom-8 right-3 z-10 hidden rounded-lg border border-border bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-muted shadow-soft backdrop-blur sm:block">
+              {cursor.p[1].toFixed(5)}, {cursor.p[0].toFixed(5)}{cursor.z !== null ? ` · ${cursor.z.toFixed(1)} m` : ""}
+            </div>
+          )}
+
+          {activeSec && (
+            <div className="absolute inset-x-2 bottom-2 z-20 animate-rise rounded-2xl border border-border bg-surface/97 p-3 shadow-float backdrop-blur sm:inset-x-4 sm:bottom-4 sm:p-4">
+              <div className="mb-1 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold">Section {activeSec.name}–{activeSec.name}′ {activeProfile && <span className="ml-2 font-mono text-xs font-normal text-muted">{activeProfile.length.toFixed(1)} m · {activeProfile.minZ.toFixed(1)}–{activeProfile.maxZ.toFixed(1)} m</span>}</p>
+                <div className="flex items-center gap-1">
+                  {(["dxf", "pdf", "svg", "csv"] as const).map((f) => <Button key={f} size="xs" variant="subtle" disabled={!ready || !!sectionBusy} loading={sectionBusy === `${activeSec.id}:${f}`} onClick={() => void doExportSection(activeSec.id, f)}>{f.toUpperCase()}</Button>)}
+                  <button type="button" onClick={() => setActiveSection(null)} className="ml-1 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-fg" aria-label="Close profile"><X className="size-4" /></button>
+                </div>
+              </div>
+              {activeProfile ? <ProfileChart profile={activeProfile} /> : (
+                <div className="flex h-[180px] items-center justify-center text-sm text-muted">{ready ? <><Spinner className="mr-2" /> Computing profile…</> : "Generate the preview to see this profile."}</div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Dialog
+        open={authPrompt}
+        onClose={() => setAuthPrompt(false)}
+        title="Sign in to save projects"
+        description="Exports work without an account. Create a free account to keep projects and an export history — your current work comes with you."
+        footer={<><Button variant="outline" onClick={() => void goAuth("login")}>Sign in</Button><Button onClick={() => void goAuth("signup")}>Create free account</Button></>}
+      />
+    </div>
+  );
+}

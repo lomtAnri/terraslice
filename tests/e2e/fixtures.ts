@@ -1,0 +1,62 @@
+import { crc32, deflateSync } from "node:zlib";
+import type { BrowserContext, Page } from "@playwright/test";
+
+/** Test site: central Tbilisi. */
+export const SITE = { lng: 44.8015, lat: 41.6938 };
+
+const R = 6378137;
+const toLocal = (lng: number, lat: number) => [((lng - SITE.lng) * Math.PI * R * Math.cos((SITE.lat * Math.PI) / 180)) / 180, ((lat - SITE.lat) * Math.PI * R) / 180];
+
+/** Smooth synthetic terrain: a hill 60 m above a 450 m plain that tilts east. */
+export function height(lng: number, lat: number) {
+  const [x, y] = toLocal(lng, lat);
+  return 450 + 60 * Math.exp(-((x - 80) ** 2 + (y + 40) ** 2) / (2 * 220 ** 2)) + 0.015 * x;
+}
+
+function png(width: number, height: number, rgba: Uint8Array): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td) >>> 0);
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) { raw[y * (width * 4 + 1)] = 0; Buffer.from(rgba.buffer, rgba.byteOffset + y * width * 4, width * 4).copy(raw, y * (width * 4 + 1) + 1); }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+export function terrariumTile(z: number, x: number, y: number): Buffer {
+  const rgba = new Uint8Array(256 * 256 * 4);
+  const n = Math.pow(2, z) * 256;
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
+    const gx = x * 256 + i + 0.5, gy = y * 256 + j + 0.5;
+    const lng = (gx / n) * 360 - 180;
+    const lat = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * gy) / n));
+    const v = height(lng, lat) + 32768;
+    const k = (j * 256 + i) * 4;
+    rgba[k] = Math.floor(v / 256); rgba[k + 1] = Math.floor(v % 256); rgba[k + 2] = Math.floor((v % 1) * 256); rgba[k + 3] = 255;
+  }
+  return png(256, 256, rgba);
+}
+
+export const STYLE = {
+  version: 8,
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  sources: {},
+  layers: [{ id: "bg", type: "background", paint: { "background-color": "#eeeae2" } }],
+};
+
+/** Serve map styles, glyphs, satellite and elevation tiles locally (the sandbox has no internet). */
+export async function mockTiles(ctx: BrowserContext | Page) {
+  await ctx.route(/tiles\.openfreemap\.org\/styles\//, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }));
+  await ctx.route(/tiles\.openfreemap\.org\/fonts\//, (r) => r.fulfill({ status: 200, contentType: "application/x-protobuf", body: Buffer.alloc(0), headers: { "access-control-allow-origin": "*" } }));
+  await ctx.route(/tiles\.openfreemap\.org\/planet/, (r) => r.fulfill({ status: 503, body: "" }));
+  await ctx.route(/tiles\.maps\.eox\.at/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png(1, 1, new Uint8Array([200, 210, 190, 255])), headers: { "access-control-allow-origin": "*" } }));
+  await ctx.route(/elevation-tiles-prod\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png/, (r) => {
+    const m = /terrarium\/(\d+)\/(\d+)\/(\d+)\.png/.exec(r.request().url())!;
+    r.fulfill({ status: 200, contentType: "image/png", body: terrariumTile(+m[1], +m[2], +m[3]), headers: { "access-control-allow-origin": "*" } });
+  });
+}

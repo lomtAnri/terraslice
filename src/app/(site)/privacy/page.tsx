@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { Prose } from "@/components/site/prose";
+
+export const metadata: Metadata = { title: "Privacy", description: "What Terraslice stores and why.", alternates: { canonical: "/privacy" } };
+
+export default function PrivacyPage() {
+  return (
+    <Prose title="Privacy" intro="Terraslice keeps as little about you as it can. This page explains what is stored, why, and how to remove it." updated="9 November 2026">
+      <h2>What we store</h2>
+      <ul>
+        <li><strong>Account:</strong> your name, email address and a salted scrypt hash of your password. We never store the password itself.</li>
+        <li><strong>Sessions:</strong> a hashed session token, its expiry date and your browser’s user-agent, so you can sign out of other devices.</li>
+        <li><strong>Projects:</strong> the areas, settings and sections you save, and the place name of each area.</li>
+        <li><strong>Export history:</strong> file names, formats, sizes and dates of exports from your account. The files themselves are created in your browser and are never uploaded.</li>
+        <li><strong>Security records:</strong> failed sign-in attempts (email or network address and time) for up to two days, to stop password guessing.</li>
+        <li><strong>Email links:</strong> when you ask for a password reset or confirm your address, a one-time link is emailed to you. We store only a hash of the link’s token, its expiry (30 minutes for resets, 48 hours for confirmation) and when it was used.</li>
+        <li><strong>Imported files:</strong> DXF, KML, GeoJSON and shapefiles you import into a saved project are stored with it, compressed, until you remove them or delete the project.</li>
+        <li><strong>Server logs:</strong> errors and security events, with email addresses masked and no passwords or tokens, kept by our hosting provider for a limited time.</li>
+      </ul>
+      <h2>What we don’t do</h2>
+      <ul>
+        <li>No advertising, tracking pixels or third-party analytics.</li>
+        <li>No selling or sharing of your data.</li>
+        <li>No cookies other than the single sign-in cookie, which is only set when you sign in (see <a href="/cookies">Cookies</a>).</li>
+      </ul>
+      <h2>Email</h2>
+      <p>Account emails (address confirmation, password reset, notices that your password or email changed) are sent through an email delivery provider, which receives your email address and the message. We send no newsletters or marketing.</p>
+      <h2>Payments</h2>
+      <p>Paid plans are not on sale yet. When they are, payments will be handled by a payment provider acting as the seller of record; we will receive your plan, its status and renewal date, never your card details.</p>
+      <h2>Third-party services</h2>
+      <p>To show maps and terrain, your browser loads tiles directly from OpenFreeMap, EOX and Terrain Tiles on AWS, which see your IP address like any website. Place searches and map-layer requests go through our server to Photon, Nominatim and the Overpass API without any information about you.</p>
+      <h2>Your choices</h2>
+      <p>You can change your name, email and password, sign out of other devices, or delete your account at any time from <a href="/account">Account settings</a>. Deleting the account removes your projects, imported files and export history immediately. For anything else, see <a href="/contact">Contact</a>.</p>
+    </Prose>
+  );
+}
