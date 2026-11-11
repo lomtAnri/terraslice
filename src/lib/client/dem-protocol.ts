@@ -1,7 +1,9 @@
 import { addProtocol } from "maplibre-gl";
 import { levelTile } from "@/lib/geo/dem";
+import { countNoData, fillNearest } from "@/lib/geo/dem-repair";
+import { createDemSource, type DemSource } from "@/lib/geo/dem-source";
 import type { LngLat } from "@/lib/geo/types";
-import { TERRAIN_URL } from "./map-style";
+import { DEM_URLS } from "./map-style";
 
 /**
  * Elevation tiles for the map, with lakes and rivers levelled.
@@ -10,6 +12,9 @@ import { TERRAIN_URL } from "./map-style";
  * into the river), which shows as lumps in the 3D view. The engine levels each water polygon for
  * contours and models; this protocol applies the same levels to the map's own terrain tiles, so
  * the 3D view, the contours and the bridge decks agree.
+ *
+ * The tiles come from the same source as the engine's (dem-source.ts: Mapterhorn, with Terrain
+ * Tiles on AWS as the fallback and "no data" gaps rebuilt), so the map and the models agree.
  */
 export const DEM_PROTOCOL = "tsdem";
 
@@ -27,7 +32,7 @@ export function demTileUrl(): string {
 export function setDemWater(list: { level: number; rings: LngLat[][] }[]): boolean {
   const key = (l: typeof list) => l.map((w) => `${w.level}:${w.rings.length}:${w.rings[0]?.length}:${w.rings[0]?.[0]?.join(",")}`).join("|");
   if (key(list) === key(water)) return false;
-  water = list.filter((w) => w.rings[0]?.length >= 3).map((w) => {
+  water = list.filter((w) => w.rings[0]?.length >= 3 && Number.isFinite(w.level) && w.level > -12000).map((w) => {
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
     for (const [lng, lat] of w.rings[0]) { a = Math.min(a, lng); b = Math.min(b, lat); c = Math.max(c, lng); d = Math.max(d, lat); }
     return { level: w.level, rings: w.rings, box: [a, b, c, d] };
@@ -35,6 +40,9 @@ export function setDemWater(list: { level: number; rings: LngLat[][] }[]): boole
   version++;
   return true;
 }
+
+let source: DemSource | null = null;
+const demSource = () => (source ??= createDemSource(DEM_URLS, { cacheSize: 96 }));
 
 const tileLng = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const tileLat = (y: number, z: number) => (180 / Math.PI) * Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z)));
@@ -47,21 +55,16 @@ export function registerDemProtocol(): void {
     const m = /^\w+:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
     if (!m) throw new Error(`Bad elevation tile URL ${params.url}`);
     const z = +m[1], x = +m[2], y = +m[3];
-    const res = await fetch(TERRAIN_URL.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)), { signal: abort.signal, mode: "cors" });
-    if (!res.ok) throw new Error(`Elevation tile HTTP ${res.status}`);
-    const buf = await res.arrayBuffer();
+    if (abort.signal.aborted) throw new DOMException("Aborted", "AbortError");
+    const tile = await demSource().tile(z, x, y);
+    if (!tile) throw new Error(`No elevation tile ${z}/${x}/${y}`);
+    const data = tile.data;
+    if (countNoData(data, 256) && !fillNearest(data, 256)) throw new Error(`Elevation tile ${z}/${x}/${y} has no data`);
     const w = tileLng(x, z), e = tileLng(x + 1, z), n = tileLat(y, z), s = tileLat(y + 1, z);
     const hits = water.filter((p) => p.box[0] <= e && p.box[2] >= w && p.box[1] <= n && p.box[3] >= s);
-    if (!hits.length) return { data: buf };
-    const bmp = await createImageBitmap(new Blob([buf]), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    const size = bmp.width;
-    const canvas = new OffscreenCanvas(size, size);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.drawImage(bmp, 0, 0);
-    bmp.close();
-    const img = ctx.getImageData(0, 0, size, size);
-    if (!levelTile(img.data, size, z, x, y, hits)) return { data: buf };
-    ctx.putImageData(img, 0, 0);
+    if (hits.length) levelTile(data, 256, z, x, y, hits);
+    const canvas = new OffscreenCanvas(256, 256);
+    canvas.getContext("2d")!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, 256, 256), 0, 0);
     return { data: await createImageBitmap(canvas, { premultiplyAlpha: "none", colorSpaceConversion: "none" }) };
   });
 }

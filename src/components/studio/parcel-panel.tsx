@@ -4,7 +4,7 @@ import { Crosshair, MousePointerClick, Move, PenLine, RotateCcw, Square, Trash2,
 import { Button } from "@/components/ui/button";
 import { Segmented, Switch } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { compass, fmtArea, fmtLength, fromShown, lengthFrom, lengthIn, RULE_PRESET_KEYS, RULE_PRESETS, toShown, type EdgeKind, type ParcelAnalysis, type RuleField } from "@/lib/geo/parcel";
+import { compass, fmtArea, fmtLength, fromShown, lengthFrom, lengthIn, RULE_PRESET_KEYS, RULE_PRESETS, toShown, type EdgeKind, type ParcelAnalysis, type RuleField, type UnitSystem } from "@/lib/geo/parcel";
 import type { Settings } from "@/lib/settings";
 import { PanelSection, Row, smallInput, smallSelect } from "./ui";
 
@@ -111,6 +111,17 @@ export function ParcelPanel({ settings, update, analysis, ready, hasImports, mod
         </PanelSection>
       )}
 
+      {a?.terrain && (a.terrain.earthworks.parcel || a.terrain.earthworks.buildable) && (
+        <PanelSection title="Earthworks (estimate)" description={"To level the ground to one flat platform at the height where cut and fill balance. From the elevation model (often 30 m pixels), so small banks and walls are not seen: an early estimate, not a survey quantity."}>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs" data-testid="parcel-earthworks">
+            {([["Whole parcel", a.terrain.earthworks.parcel], ["Buildable area", a.terrain.earthworks.buildable]] as const).flatMap(([k, e]) => e ? [
+              <Fig key={`${k}-l`} k={`${k}: platform`} v={`${fmtLength(e.level, u)} a.s.l.`} />,
+              <Fig key={`${k}-v`} k={`${k}: cut = fill`} v={fmtVolume(e.cut, u)} />,
+            ] : [])}
+          </dl>
+        </PanelSection>
+      )}
+
       {a && (
         <PanelSection title="Sides" description={p.kinds ? "Front, side and rear set by hand." : a.frontFound ? `Front found from the street: ${[...new Set(edges.filter((e) => e.street).map((e) => e.street))].join(", ")}.` : ready ? "No street was found along the parcel. Mark the front sides by hand." : "Front sides are found from the streets once the preview is generated, or mark them by hand."}>
           {edges.length <= MAX_EDGE_ROWS ? (
@@ -192,6 +203,8 @@ export function ParcelPanel({ settings, update, analysis, ready, hasImports, mod
     </div>
   );
 }
+
+const fmtVolume = (m3: number, u: UnitSystem) => (u === "imperial" ? `${Math.round(m3 * 1.30795).toLocaleString("en-US")} yd³` : `${Math.round(m3).toLocaleString("en-US")} m³`);
 
 function Fig({ k, v }: { k: string; v: string }) {
   return <div className="min-w-0"><dt className="text-[11px] text-muted">{k}</dt><dd className="truncate font-mono tabular-nums" title={v}>{v}</dd></div>;

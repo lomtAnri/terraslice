@@ -66,6 +66,8 @@ It works without an account. Signing up adds saved projects, an export history a
   - Any closed shape can be a building or a ground finish: grass, meadow, paving, gravel, asphalt, water, sand, wood deck or soil.
   - Clear the surroundings (X): drag a box to remove the generated trees, the OpenStreetMap buildings or both in one place, or click a single tree. The cleared area is kept as an editable shape on the Landscape layer, so it can be changed, deleted or undone.
   - Presentation view: the same plan drawn as a finished site plan, with textures fixed to the ground, tree canopies lit from one side, shaded hipped roofs, soft shadows from a chosen light direction and sun height, the surroundings styled to match (OpenStreetMap buildings with their heights and shadows, roads, parks and woods with their trees, water), paper grain, and colour and brightness controls. No Photoshop step is needed for a presentation board; the textures and trees are drawn by Terraslice, not taken from photographs.
+  - Import into the plan (toolbar or drag and drop): PNG, JPEG, WEBP, TIFF and SVG as pictures; PDF pages (multi-page, chosen page, 100–300 dpi) sized from their drawing scale; DXF as editable elements with units (mm, cm, m, in, ft) and the file's layers. DWG and 3D files are refused with a clear message. Calibrate (two points and a real distance), Align (point pairs, least squares with residuals), Measure (distance, area), corner resize, white-paper see-through. Pictures are saved with the project and go into the plan's PDF, SVG and images. Details: `docs/SITE-PLAN-EDITOR.md`.
+  - Autosave for saved projects (status in the plan toolbar); unsaved work is kept in the browser and offered back.
   - Download: the drawing or the presentation on A4–A0, auto/landscape/portrait, at 1:50–1:10,000 or fitted, as PDF, SVG, PNG or JPEG, with a title strip (title, site, scale, date, drawing number, coordinate note), scale bar and north arrow. The drawing view is fully vector in PDF and SVG (true line weights in mm, selectable text in embedded Noto fonts, SVG layers). The presentation is an image at 72–600 dpi (Draft/Standard/High/Ultra presets) with vector frame and title. The panel warns when the drawing does not fit the chosen scale (and offers the fitting scale or a larger paper) and when the dpi is more than a browser can draw. Surroundings categories and plan layers can be left off the sheet; PNG can have a transparent background; JPEG quality is adjustable. Details: `docs/EXPORT-SYSTEM.md`.
 - **3D preview**: MapLibre terrain with adjustable exaggeration. Basemaps: map, satellite (Sentinel-2 cloudless 2016) or plain, each in light and dark.
 - **Accounts**:
@@ -100,7 +102,7 @@ The launch audit and plans are in `docs/`:
 
 - Next.js 16 (App Router, Turbopack), React 19, TypeScript (strict), Tailwind CSS 4
 - PostgreSQL with Drizzle ORM and postgres.js (or embedded PGlite for local use); zod for validation
-- MapLibre GL 6; pdf-lib, fflate, earcut, proj4, polygon-clipping, @mapbox/vector-tile
+- MapLibre GL 6; pdf-lib with @pdf-lib/fontkit (embedded Noto fonts), pdf.js (rendering imported PDF pages, worker served from public/vendor), UTIF (TIFF), fflate, earcut, proj4, polygon-clipping, @mapbox/vector-tile
 - Vitest for unit tests and Playwright for end-to-end tests
 
 ## Requirements

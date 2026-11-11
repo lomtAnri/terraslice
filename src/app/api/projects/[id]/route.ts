@@ -32,7 +32,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const [u] = await db().update(schema.projects).set(set).where(eq(schema.projects.id, p.id)).returning();
   // files the project no longer lists are dropped
   if (body.settings !== undefined) {
-    const F = schema.projectFiles, keep = body.settings.imports.map((m) => m.id);
+    const F = schema.projectFiles, keep = [...body.settings.imports.map((m) => m.id), ...body.settings.plan.assets.map((a) => a.id)];
     await db().delete(F).where(keep.length ? and(eq(F.projectId, p.id), notInArray(F.id, keep)) : eq(F.projectId, p.id));
   }
   return json({ project: projectDto(u) });

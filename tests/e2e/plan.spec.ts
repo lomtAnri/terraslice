@@ -231,7 +231,7 @@ test.describe("masterplan", () => {
     await expect(page.getByTestId("plan-typed")).toHaveText(/90/);
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("plan-readout")).toHaveText("Rotated 90.0°");
-    await expect(editor.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
+    await expect(editor.getByRole("button", { name: "Select and move" })).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByTestId("plan-measures")).toContainText(/Area\s*336 m²/);
     await page.keyboard.press("Control+z");
 

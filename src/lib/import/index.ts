@@ -1,4 +1,5 @@
 import proj4 from "proj4";
+import { epsgInfo } from "./epsg";
 import { Projector, utmFor } from "../geo/projection";
 import type { Area, LngLat, XY } from "../geo/types";
 import { parseDxf } from "./dxf";
@@ -76,20 +77,13 @@ function isUtf8(b: Uint8Array) {
 }
 
 const WGS84 = "+proj=longlat +datum=WGS84 +no_defs";
-const MERC = "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs";
 
 /** proj4 definition of a non-local coordinate system, or null when not supported. */
 export function crsDef(c: ImportCrs): string | null {
   if (c.kind === "wgs84") return WGS84;
   if (c.kind === "utm") return `+proj=utm +zone=${c.zone}${c.south ? " +south" : ""} +datum=WGS84 +units=m +no_defs`;
   if (c.kind === "proj4") return c.def;
-  if (c.kind === "epsg") {
-    if (c.code === 4326) return WGS84;
-    if (c.code === 3857 || c.code === 900913) return MERC;
-    if (c.code >= 32601 && c.code <= 32660) return crsDef({ kind: "utm", zone: c.code - 32600, south: false });
-    if (c.code >= 32701 && c.code <= 32760) return crsDef({ kind: "utm", zone: c.code - 32700, south: true });
-    return null;
-  }
+  if (c.kind === "epsg") return epsgInfo(c.code)?.def ?? null;
   return null;
 }
 
@@ -97,16 +91,21 @@ export function crsLabel(c: ImportCrs): string {
   switch (c.kind) {
     case "wgs84": return "WGS 84 (longitude, latitude)";
     case "utm": return `WGS 84 / UTM zone ${c.zone}${c.south ? "S" : "N"} (EPSG:${(c.south ? 32700 : 32600) + c.zone})`;
-    case "epsg": return `EPSG:${c.code}`;
+    case "epsg": { const i = epsgInfo(c.code); return i ? `${i.name} (EPSG:${c.code})` : `EPSG:${c.code}`; }
     case "local-sw": return "Terraslice local, origin at the area's south-west corner";
     case "local-center": return "Terraslice local, origin at the area's centre";
     case "proj4": return c.name ? `${c.name} (from the file)` : "Custom (proj4)";
   }
 }
 
+/** Whether the system's coordinates are degrees (no unit scaling). */
+export function isGeographic(c: ImportCrs): boolean {
+  return c.kind === "wgs84" || (c.kind === "epsg" && !!epsgInfo(c.code)?.geographic) || (c.kind === "proj4" && /\+proj=longlat|^\s*GEOGCS\[/i.test(c.def));
+}
+
 /** A function from file coordinates to longitude/latitude, or an error message. */
 export function converter(c: ImportCrs, units: Units, area: Area | null): ((p: XY) => LngLat) | string {
-  const k = c.kind === "wgs84" || (c.kind === "epsg" && c.code === 4326) ? 1 : UNIT_METRES[units];
+  const k = isGeographic(c) ? 1 : UNIT_METRES[units];
   if (c.kind === "local-sw" || c.kind === "local-center") {
     if (!area) return "Choose an area first: local coordinates are measured from the area.";
     const p = new Projector(area), b = p.bounds();
@@ -114,7 +113,7 @@ export function converter(c: ImportCrs, units: Units, area: Area | null): ((p: X
     return ([x, y]) => p.toLngLat(x * k + ox, y * k + oy);
   }
   const def = crsDef(c);
-  if (!def) return c.kind === "epsg" ? `EPSG:${c.code} is not supported. Use WGS 84, Web Mercator (3857), a UTM zone (326xx/327xx) or a proj4 definition.` : "Unknown coordinate system.";
+  if (!def) return c.kind === "epsg" ? `EPSG:${c.code} is not in the built-in list. Paste its proj4 definition or the WKT from the .prj file (epsg.io lists both), or use a UTM zone.` : "Unknown coordinate system.";
   if (def === WGS84) return ([x, y]) => [x, y];
   let t: proj4.Converter;
   try { t = proj4(def, WGS84); } catch { return "The proj4 definition could not be read."; }
@@ -135,17 +134,39 @@ function bboxOf(parsed: ParsedFile): [number, number, number, number] | null {
  * A first guess at where the file's coordinates are, from what the file states and the size of the
  * numbers. The user always sees it and can change it; nothing is moved without that choice.
  */
-export function guessCrs(parsed: ParsedFile, hint: LngLat | null): { crs: ImportCrs; reason: string } {
+export function guessCrs(parsed: ParsedFile, hint: LngLat | null, fileName = ""): { crs: ImportCrs; reason: string } {
   if (parsed.crs) return { crs: parsed.crs, reason: "stated in the file" };
   const b = bboxOf(parsed);
   if (!b) return { crs: { kind: "wgs84" }, reason: "no coordinates" };
   const [x0, y0, x1, y1] = b;
+  // a system named in the file name, as cadastral offices name their exports ("…_UTM38.dxf", "…EPSG32638…")
+  const named = /(?:^|[^a-z])utm[ _-]?(?:zone[ _-]?)?(\d{1,2})([ns])?(?![0-9])/i.exec(fileName);
+  if (named && Number(named[1]) >= 1 && Number(named[1]) <= 60) {
+    const zone = Number(named[1]), south = (named[2] ?? "").toUpperCase() === "S";
+    return { crs: { kind: "utm", zone, south }, reason: `the file name says UTM zone ${zone}${south ? "S" : "N"}` };
+  }
+  const epsg = /epsg[ _:-]*(\d{4,5})/i.exec(fileName);
+  if (epsg && crsDef({ kind: "epsg", code: Number(epsg[1]) })) return { crs: { kind: "epsg", code: Number(epsg[1]) }, reason: `the file name says EPSG:${epsg[1]}` };
   const lonLat = x0 >= -180 && x1 <= 180 && y0 >= -90 && y1 <= 90;
   if (parsed.format !== "dxf" && lonLat) return { crs: { kind: "wgs84" }, reason: "the numbers are longitudes and latitudes" };
   if (parsed.format === "dxf" && lonLat && hint && Math.abs(x0 - hint[0]) < 3 && Math.abs(y0 - hint[1]) < 3 && x1 - x0 < 2) return { crs: { kind: "wgs84" }, reason: "the numbers look like longitudes and latitudes near the map" };
-  if (x0 > 100_000 && x1 < 900_000 && y0 > 0 && y1 < 10_000_000) {
-    const z = hint ? utmFor(hint[0], hint[1]) : { zone: 38, south: false };
-    return { crs: { kind: "utm", zone: z.zone, south: z.south }, reason: `the numbers look like UTM metres; zone ${z.zone}${z.south ? "S" : "N"} is where the map is` };
+  if (x0 > 100_000 && x1 < 900_000 && y0 > -10_000_000 && y1 < 10_000_000 && Math.abs(y0) > 1000) {
+    // the same numbers are valid in every zone: take the zone that puts the drawing nearest the map
+    const base = hint ? utmFor(hint[0], hint[1]) : { zone: 38, south: false };
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let best = { zone: base.zone, south: base.south, d: Infinity };
+    if (hint) {
+      for (const dz of [0, -1, 1, -2, 2]) {
+        const zone = ((base.zone - 1 + dz + 60) % 60) + 1;
+        try {
+          const [lng, lat] = proj4(crsDef({ kind: "utm", zone, south: base.south })!, WGS84).forward([cx, cy]);
+          const d = Math.hypot((lng - hint[0]) * Math.cos((hint[1] * Math.PI) / 180), lat - hint[1]);
+          if (d < best.d) best = { zone, south: base.south, d };
+        } catch { /* outside the zone's range */ }
+      }
+    }
+    const km = Number.isFinite(best.d) ? best.d * 111 : null;
+    return { crs: { kind: "utm", zone: best.zone, south: best.south }, reason: `the numbers look like UTM metres; zone ${best.zone}${best.south ? "S" : "N"} ${km != null ? `puts the drawing ${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from the map` : "is the usual one there"}` };
   }
   return { crs: { kind: "local-center" }, reason: "the numbers are small, like a local drawing; it is placed at the area's centre until you choose" };
 }
@@ -160,7 +181,7 @@ export type ImportFeatureCollection = GeoJSON.FeatureCollection<GeoJSON.Point | 
 export function toLngLat(parsed: ParsedFile, crs: ImportCrs, units: Units, area: Area | null): { fc: ImportFeatureCollection; bbox: [number, number, number, number] | null } | { error: string } {
   const conv = converter(crs, units, area);
   if (typeof conv === "string") return { error: conv };
-  const k = crs.kind === "wgs84" ? 1 : UNIT_METRES[units];
+  const k = isGeographic(crs) ? 1 : UNIT_METRES[units];
   let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity, bad = 0;
   const P = (p: XY): [number, number] => {
     const q = conv(p);

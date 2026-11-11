@@ -2,6 +2,8 @@ import { DIAGRAM_KINDS, type DiagramKind } from "../settings";
 import { BRIDGE_WIDTH } from "./bridges";
 import type { Scene } from "./scene";
 import type { XY } from "./types";
+import { BUILDING_CATEGORIES } from "./building-style";
+import { heightField, hoursLabel, sunBand, sunBandLabel, sunHours, sunSamples, SUN_HOUR_COLORS, type Crown } from "./sunlight";
 import { bandLabel, DIR_NAMES, roseRings, SEASON_NAMES, WIND_BANDS, WIND_COLORS, WIND_DIRS, windRose, type WindClimate, type WindSeason } from "./wind";
 
 /**
@@ -27,6 +29,7 @@ export const DIAGRAM_INFO: Record<DiagramKind, { title: string; blurb: string }>
   slope: { title: "Slope", blurb: "How steep the ground is, in percent, from the terrain model." },
   aspect: { title: "Aspect", blurb: "Which way the ground faces, from the terrain model." },
   shadow: { title: "Shadows", blurb: "Building shadows on the ground at a date and time." },
+  sunhours: { title: "Sun hours", blurb: "Hours of direct sun on the ground in a day, with shadows from terrain, buildings and trees." },
   wind: { title: "Wind", blurb: "How often the wind blows from each direction, and how strongly, from hourly weather records." },
   sketch: { title: "3D sketch", blurb: "The buildings as a line drawing in 3D." },
 };
@@ -73,6 +76,8 @@ export interface DiagramOptions {
   suns: { azimuth: number; altitude: number; label: string }[];
   /** shadows: the date in words */
   when?: string;
+  /** sun hours: the days averaged (YYYY-MM-DD), the period in words, the hours that count as enough and whether crowns shade */
+  sunHours?: { dates: string[]; label: string; min: number; trees: boolean } | null;
   /** wind: the counted hours for the site and the months to show; null while loading or unavailable */
   wind?: { climate: WindClimate; season: WindSeason } | null;
 }
@@ -462,6 +467,59 @@ function shadow(scene: Scene, o: DiagramOptions): Partial<Diagram> {
   };
 }
 
+const UNDER_TREES = "#5f7458";
+
+/**
+ * Mean hours of direct sun a day on the ground, banded. Shadows come from the terrain of the
+ * loaded area, the buildings' 3D pieces and, when asked, tree crowns treated as solid (leaf-on).
+ */
+export function sunHoursDiagram(scene: Scene, o: DiagramOptions, heightAt: (x: number, y: number) => number): Partial<Diagram> {
+  const R = o.radius, sh = o.sunHours;
+  if (!sh || !sh.dates.length) return { ground: "#ffffff", prims: [], legend: [], note: "The date is not known yet (the site's time zone is loading)." };
+  const [lng, lat] = scene.area.center;
+  const n = 160, cell = (2 * R) / n;
+  // room around the frame for shadows cast from outside it, as far as the loaded area reaches
+  const b = scene.bounds;
+  const room = Math.max(0, Math.min(2 * R, -R - b.minX, b.maxX - R, -R - b.minY, b.maxY - R));
+  const m = Math.min(Math.ceil(room / cell), Math.floor((480 - n) / 2));
+  const N = n + 2 * m, x0 = -R - m * cell, y0 = -R - m * cell;
+  const solids = scene.solids.map((s) => ({ rings: s.rings, top: s.base + s.height }));
+  const crowns: Crown[] = sh.trees ? [...scene.trees, ...scene.standTrees].map((t) => ({ x: t.x, y: t.y, top: t.z + t.height * 0.95, r: Math.max(1.5, t.height * 0.3) })) : [];
+  const f = heightField({ nx: N, ny: N, cell, x0, y0 }, heightAt, solids, crowns);
+  const multi = sh.dates.length > 1;
+  const hours = sunHours(f, sunSamples(sh.dates, lat, lng, multi ? 15 : 5));
+  // classes inside the frame: hour bands, -1 under buildings (drawn on top), a last class under crowns
+  const TREE = SUN_HOUR_COLORS.length;
+  const cls = new Int16Array(n * n).fill(-1);
+  const square = o.shape === "square";
+  let sum = 0, cnt = 0, enough = 0, hi = 0;
+  const used = new Set<number>();
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = (j + m) * N + (i + m), c = f.cover[k];
+    if (c === 1) continue;
+    if (c === 2) { cls[j * n + i] = TREE; used.add(TREE); continue; }
+    const v = hours[k], band = sunBand(v);
+    cls[j * n + i] = band;
+    const x = -R + (i + 0.5) * cell, y = -R + (j + 0.5) * cell;
+    if (square ? Math.abs(x) <= R && Math.abs(y) <= R : x * x + y * y <= R * R) {
+      used.add(band); sum += v; cnt++; if (v >= sh.min - 1e-6) enough++; if (v > hi) hi = v;
+    }
+  }
+  const prims: DPrim[] = runs(cls, n, -R, -R, cell, [...SUN_HOUR_COLORS, UNDER_TREES]);
+  for (const bl of buildingsOf(scene)) prims.push({ t: "poly", rings: bl.rings, fill: "#ffffff", stroke: "#2f3238", width: { mm: 0.12 } });
+  const legend: LegendItem[] = SUN_HOUR_COLORS.map((color, k) => ({ label: sunBandLabel(k), color, kind: "fill" as const })).filter((_, k) => used.has(k)).reverse();
+  if (used.has(TREE)) legend.push({ label: "Under tree crowns (shade)", color: UNDER_TREES, kind: "fill" });
+  legend.push({ label: "Building", color: "#ffffff", kind: "fill", outline: "#2f3238" });
+  const mean = cnt ? sum / cnt : 0, share = cnt ? Math.round((100 * enough) / cnt) : 0;
+  const per = multi ? "a day on average" : "that day";
+  return {
+    ground: "#ffffff", prims, legend,
+    note: `${sh.label}. Open ground gets ${hoursLabel(mean)} of direct sun ${per} (up to ${hoursLabel(hi)}); ${share} % of it gets at least ${hoursLabel(sh.min)}. `
+      + `Clear sky, no cloud. Shadows from the terrain of the loaded area (${Math.round(scene.demResolution)} m elevation pixels), buildings (heights from OpenStreetMap or estimated)`
+      + `${sh.trees ? " and tree crowns as solid, leaf-on" : ""}; hills beyond the loaded area are not counted. Grid ${cell < 10 ? cell.toFixed(1) : Math.round(cell)} m, sun every ${multi ? 15 : 5} minutes${multi ? ` on the 21st of ${sh.dates.length} months` : ""}.`,
+  };
+}
+
 /** A wind rose over a pale plan of the site: petals point where the wind comes from, banded by speed. */
 function windDiagram(scene: Scene, o: DiagramOptions): Partial<Diagram> {
   const prims: DPrim[] = baseAreas(scene, { water: "#dbe6ef", green: "#e9efe2", wood: "#e3ebdb" });
@@ -529,6 +587,7 @@ export function buildDiagram(scene: Scene, kind: DiagramKind, o: DiagramOptions,
     : kind === "walk" ? walk(scene, o) : kind === "noise" ? noise(scene, R, o.shape === "square") : kind === "shadow" ? shadow(scene, o)
     : kind === "landuse" ? landuseDiagram(scene) : kind === "use" ? buildingUseDiagram(scene, R) : kind === "age" ? ageDiagram(scene, R)
     : kind === "wind" ? windDiagram(scene, o)
+    : kind === "sunhours" ? (heightAt ? sunHoursDiagram(scene, o, heightAt) : { ground: "#ffffff", prims: [], legend: [], note: "Terrain is not loaded." })
     : kind === "elevation" || kind === "slope" || kind === "aspect" ? terrain(kind)
     : {
       ground: "#ffffff", prims: [],
@@ -586,17 +645,7 @@ function landuseDiagram(scene: Scene): Partial<Diagram> {
   };
 }
 
-export const USE_GROUPS: Group[] = [
-  { key: "residential", label: "Residential", color: "#f3c26b", match: ["house", "residential", "apartments", "detached", "semidetached_house", "terrace", "bungalow", "dormitory", "villa", "cabin", "hut", "static_caravan", "houseboat"] },
-  { key: "commercial", label: "Commercial, office, hotel", color: "#e6735c", match: ["commercial", "retail", "office", "supermarket", "kiosk", "hotel", "shop", "mall", "restaurant", "cafe", "bank", "pharmacy", "fast_food", "bar", "pub", "hostel", "guest_house", "motel"] },
-  { key: "industrial", label: "Industrial and storage", color: "#9d8cc4", match: ["industrial", "warehouse", "factory", "manufacture", "storage_tank", "hangar", "service", "garages", "garage", "shed", "transformer_tower", "digester", "silo"] },
-  { key: "education", label: "Education", color: "#5aa0d8", match: ["school", "university", "college", "kindergarten", "library", "education"] },
-  { key: "health", label: "Health", color: "#de6fa2", match: ["hospital", "clinic", "doctors", "dentist", "healthcare"] },
-  { key: "religious", label: "Religious", color: "#b48a5a", match: ["church", "mosque", "temple", "cathedral", "chapel", "synagogue", "shrine", "monastery", "religious", "place_of_worship"] },
-  { key: "civic", label: "Civic and culture", color: "#7fb38a", match: ["civic", "public", "government", "townhall", "museum", "theatre", "fire_station", "police", "courthouse", "community_centre", "arts_centre", "embassy", "stadium", "sports_hall", "sports_centre", "pavilion"] },
-  { key: "transport", label: "Transport and parking", color: "#9a9a9a", match: ["train_station", "transportation", "parking", "carport", "bus_station", "station"] },
-  { key: "farm", label: "Agricultural", color: "#c9c06a", match: ["farm", "barn", "greenhouse", "farm_auxiliary", "cowshed", "stable", "sty", "slurry_tank"] },
-];
+export const USE_GROUPS: Group[] = BUILDING_CATEGORIES;
 const NOT_MAPPED = "#e6e6e6";
 
 function buildingUseDiagram(scene: Scene, R: number): Partial<Diagram> {

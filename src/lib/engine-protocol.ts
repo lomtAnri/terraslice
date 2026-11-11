@@ -3,6 +3,7 @@ import type { Diagram, DiagramKind, DiagramOptions, SiteFigures } from "./geo/an
 import type { ParcelAnalysis } from "./geo/parcel";
 import type { CoverGrid } from "./geo/landcover";
 import type { SectionProfile } from "./geo/section";
+import type { DemUrls } from "./geo/dem-source";
 import type { Area, LngLat, OsmFeature } from "./geo/types";
 import type { ExportFormat, Section, Settings } from "./settings";
 
@@ -14,6 +15,13 @@ export interface DemInfo {
   max: number;
   tiles: number;
   failedTiles: number;
+  /** tiles that came with "no data" gaps, rebuilt from coarser elevation tiles */
+  patchedTiles?: number;
+  /** tiles that had to come from the fallback service (Terrain Tiles on AWS) */
+  fallbackTiles?: number;
+  source?: "mapterhorn" | "aws" | "mixed";
+  /** zoom of the finest real elevation data used (below `zoom` where the area only has coarser data) */
+  nativeZoom?: number;
 }
 
 export interface SceneStats {
@@ -71,7 +79,7 @@ export interface PreviewBridge {
 export interface FileOut { name: string; mime: string; data: ArrayBuffer }
 
 export type EngineRequest =
-  | { type: "dem"; area: Area; tileUrl: string }
+  | { type: "dem"; area: Area; urls: DemUrls }
   | { type: "features"; features: OsmFeature[] }
   /** ESA WorldCover classes for the current area (null clears them) */
   | { type: "cover"; cover: CoverGrid | null }
@@ -112,4 +120,6 @@ export type EngineResponse =
   | { type: "parcel"; analysis: ParcelAnalysis };
 
 export interface EngineEnvelope { id: number; req: EngineRequest }
-export type EngineReply = { id: number; ok: true; res: EngineResponse } | { id: number; ok: false; error: string; code?: string };
+export type EngineReply = { id: number; ok: true; res: EngineResponse } | { id: number; ok: false; error: string; code?: string }
+  /** how far a long request has got (0–1), sent before its answer */
+  | { id: number; progress: number };

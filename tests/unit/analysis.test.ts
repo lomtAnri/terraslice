@@ -25,7 +25,7 @@ function sampleWind() {
   return windClimate(time, speed, dir, 41.7, 44.8, "test records");
 }
 
-const OPTS: DiagramOptions = { radius: 280, walkSpeed: 4.8, walkMinutes: [5, 10, 15], suns: [{ azimuth: 200, altitude: 30, label: "12:00" }, { azimuth: 140, altitude: 20, label: "09:00" }], wind: { climate: sampleWind(), season: "year" } };
+const OPTS: DiagramOptions = { radius: 280, walkSpeed: 4.8, walkMinutes: [5, 10, 15], suns: [{ azimuth: 200, altitude: 30, label: "12:00" }, { azimuth: 140, altitude: 20, label: "09:00" }], wind: { climate: sampleWind(), season: "year" }, sunHours: { dates: ["2026-03-21"], label: "March 21, 2026", min: 2, trees: true } };
 
 function lineScene(lines: Scene["lines"]): Scene {
   return { lines, buildings: [], solids: [], areas: [], trees: [], standTrees: [], bridges: [], contours: [], labels: [] } as unknown as Scene;
@@ -107,6 +107,20 @@ describe("site analysis diagrams", () => {
     expect(d.note).toMatch(/^December 21, 2026/);
   });
 
+  it("maps hours of direct sun with the share of open ground over the threshold", () => {
+    const d = buildDiagram(scene, "sunhours", OPTS, heightAt);
+    expect(d.title).toBe("Sun hours");
+    expect(d.legend.some((l) => / h/.test(l.label))).toBe(true);
+    expect(d.legend.at(-1)?.label).toBe("Building");
+    expect(d.note).toMatch(/March 21, 2026\. Open ground gets .* of direct sun that day .*% of it gets at least 2 h/);
+    expect(d.note).toMatch(/Clear sky/);
+    // a year average says so; without a date nothing is computed
+    const year = buildDiagram(scene, "sunhours", { ...OPTS, sunHours: { dates: ["2026-01-21", "2026-07-21"], label: "Average", min: 3, trees: false } }, heightAt);
+    expect(year.note).toMatch(/a day on average/);
+    expect(year.note).not.toMatch(/tree crowns/);
+    expect(buildDiagram(scene, "sunhours", { ...OPTS, sunHours: null }, heightAt).prims).toHaveLength(0);
+  });
+
   it("reads land use, building use and building age from OpenStreetMap", () => {
     const ring = (x: number) => ({ type: "way" as const, geometry: [[44.80, 41.70], [44.801, 41.70], [44.801, 41.701], [44.80, 41.70]].map(([lon, lat]) => ({ lon: lon + x, lat })) });
     const f = normalizeOverpass([
@@ -124,7 +138,7 @@ describe("site analysis diagrams", () => {
   it("colours buildings by use and age, saying how many are mapped", () => {
     const s = { ...scene, buildings: scene.buildings.map((b, k) => ({ ...b, ...(k === 1 ? { use: "school", year: 1965 } : {}) })) };
     const use = buildDiagram(s, "use", OPTS);
-    expect(use.legend.map((l) => l.label)).toEqual(["Residential", "Education", "Use not mapped"]);
+    expect(use.legend.map((l) => l.label)).toEqual(["Residential", "School / University", "Use not mapped"]);
     expect(use.note).toMatch(/2 of 3 buildings near the centre have a use mapped/);
     const age = buildDiagram(s, "age", OPTS);
     expect(age.legend.map((l) => l.label)).toEqual(["1946–1970", "Year not mapped"]);

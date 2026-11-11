@@ -27,7 +27,7 @@ const SOFTWARE = ["AutoCAD", "Revit", "ArchiCAD", "SketchUp", "Rhino", "Blender"
 
 const FAQ = [
   { q: "Is Terraslice free?", a: "Yes — the studio and all exports are free while Terraslice is in beta. An account is only needed to save projects and keep an export history." },
-  { q: "Where does the data come from?", a: "Elevation comes from Terrain Tiles on AWS, which combine SRTM, GMTED, ETOPO1 and higher-resolution national datasets where available. Buildings, roads, water, vegetation and trees come from OpenStreetMap. See the data page for details." },
+  { q: "Where does the data come from?", a: "Elevation comes from Mapterhorn, which combines the Copernicus GLO-30 model (about 30 m, worldwide) with more than a hundred higher-resolution national models, with Terrain Tiles on AWS as a fallback. Buildings, roads, water, vegetation and trees come from OpenStreetMap. See the data page for details." },
   { q: "How accurate are the contours?", a: "Outside countries with open lidar the elevation grid is typically 30 m, so contours describe the general shape of the land well but will not show retaining walls, terraces or small earthworks. For design development and approvals you still need a site survey." },
   { q: "How large can an area be?", a: `Up to ${MAX_AREA_KM2} km² per export (for example 5 × 5 km). Dense city centres export fastest below about 4 km².` },
   { q: "Which coordinate systems are supported?", a: "Local coordinates with the origin at the south-west corner or the centre of the area (true north up), or the UTM zone of the site (WGS 84). 3D models always use local coordinates; IFC adds a map conversion to UTM." },

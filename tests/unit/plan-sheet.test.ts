@@ -151,3 +151,39 @@ describe("vector plan sheet", () => {
     expect(svg).not.toContain("Surroundings: Contours");
   });
 });
+
+describe("plan as DXF", () => {
+  it("writes the drawing in UTM metres, one CAD layer per plan layer, with Georgian text escaped", async () => {
+    const { planToDxf, pathPolylines, aciOf } = await import("@/components/studio/plan/plan-dxf");
+    const plan = testPlan();
+    const d = planToDxf(plan, groups, [], [44.79, 41.69], "Test site");
+    const txt = new TextDecoder().decode(d.data).replace(/\r/g, "");
+    expect(d.crs).toMatch(/UTM zone 38N.*EPSG:32638/);
+    expect(txt).toContain("SECTION");
+    expect(txt).toMatch(/\nEOF\s*$/);
+    for (const l of ["PROPOSED_BUILDINGS", "TEXT_AND_DIMENSIONS", "LANDSCAPE", "SURROUNDINGS__BUILDINGS"]) expect(txt).toContain(l);
+    expect(txt).toContain("\\U+10D1"); // ბ
+    // the building's corner at the plan origin lands at the origin's UTM easting and northing
+    const xs = [...txt.matchAll(/\n10\n([\d.-]+)/g)].map((m) => Number(m[1]));
+    const ys = [...txt.matchAll(/\n20\n([\d.-]+)/g)].map((m) => Number(m[1]));
+    const e0 = Math.min(...xs.filter((x) => x > 1000)), n0 = Math.min(...ys.filter((y) => y > 1000));
+    expect(e0).toBeGreaterThan(482000); expect(e0).toBeLessThan(483500);
+    expect(n0).toBeGreaterThan(4614000); expect(n0).toBeLessThan(4616000);
+    expect(d.entities).toBeGreaterThan(5);
+    // our own DXF reader reads it back: polylines on the layers and the text in Georgian
+    const { parseDxf } = await import("@/lib/import/dxf");
+    const back = parseDxf(new TextDecoder().decode(d.data));
+    expect(back.layers.map((l) => l.name)).toEqual(expect.arrayContaining(["PROPOSED_BUILDINGS", "TEXT_AND_DIMENSIONS"]));
+    expect(back.features.filter((f) => f.text !== undefined).map((f) => f.text)).toContain("Block A — ბლოკი ა");
+    // without a map position: plan metres
+    const local = planToDxf(plan, [], [], null, "Test");
+    expect(local.crs).toMatch(/Plan metres/);
+    expect(new TextDecoder().decode(local.data).replace(/\r/g, "")).toMatch(/\n10\n20(\.0+)?\n/);
+    // helpers
+    expect(pathPolylines("M0 0L10 0L10 5Z M1 1 L2 2")).toEqual([{ pts: [[0, 0], [10, 0], [10, 5]], closed: true }, { pts: [[1, 1], [2, 2]], closed: false }]);
+    expect(pathPolylines("M0 0C0 1 1 1 1 0")[0].pts).toHaveLength(9);
+    expect(aciOf("#ff0000")).toBe(1);
+    expect(aciOf("#1f2328")).toBe(7);
+    expect(aciOf("#fafafa")).toBe(9);
+  });
+});

@@ -113,7 +113,7 @@ function FileCard({ f, error, onChange, onRemove, onZoom, onUseAsArea }: { f: Im
             </Row>
           )}
           {f.crs.kind === "epsg" && (
-            <Row label="EPSG" hint="4326, 3857, 32601–32660, 32701–32760">
+            <Row label="EPSG" hint="UTM on WGS 84, ETRS89 and NAD83, Pulkovo 1942 zones (284xx), many national grids; others as proj4">
               <input inputMode="numeric" aria-label="EPSG code" value={epsg} onChange={(e) => setEpsg(e.target.value)} onBlur={() => { const c = Math.round(Number(epsg)); if (c > 0) setCrs({ kind: "epsg", code: c }); }} className={cn(smallInput, "w-20")} />
             </Row>
           )}

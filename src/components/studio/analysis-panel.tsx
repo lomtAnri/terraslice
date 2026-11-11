@@ -7,8 +7,9 @@ import { cn } from "@/lib/cn";
 import { DIAGRAM_INFO, type SiteFigures } from "@/lib/geo/analysis";
 import { formatArea, formatLength } from "@/lib/geo/measure";
 import { dateLabel, type IsoDate } from "@/lib/geo/sun";
+import { SUN_PERIOD_NAMES } from "@/lib/geo/sunlight";
 import { SEASON_NAMES, WIND_SEASONS, type WindSeason } from "@/lib/geo/wind";
-import { ANALYSIS_FORMATS, autoWalkMinutes, DIAGRAM_KINDS, MIN_RADIUS, SHEET_PAPERS, type DiagramKind, type Settings } from "@/lib/settings";
+import { ANALYSIS_FORMATS, autoWalkMinutes, DIAGRAM_KINDS, MIN_RADIUS, SHEET_PAPERS, SUN_PERIODS, type DiagramKind, type Settings, type SunPeriod } from "@/lib/settings";
 import { PanelSection, Row, smallInput, smallSelect } from "./ui";
 
 const VIEWS = [{ value: "nw", label: "NW" }, { value: "ne", label: "NE" }, { value: "se", label: "SE" }, { value: "sw", label: "SW" }] as const;
@@ -170,6 +171,38 @@ export function AnalysisPanel({ settings, update, ready, stale, radius, maxR, se
               </div>
             </Row>
             <Switch checked={A.shadowExtra} onChange={(v) => set({ shadowExtra: v })} label="Also 3 hours before and after, lighter" />
+          </div>
+        </PanelSection>
+      )}
+
+      {A.kind === "sunhours" && (
+        <PanelSection title="Sun hours" description="Hours of direct sun on the ground under a clear sky. Shadows come from the terrain of the loaded area, buildings and, if on, tree crowns.">
+          <div className="space-y-3">
+            <Row label="Period">
+              <select aria-label="Sun hours period" className={smallSelect} value={A.sunPeriod} onChange={(e) => set({ sunPeriod: e.target.value as SunPeriod })}>
+                {SUN_PERIODS.map((p) => <option key={p} value={p}>{SUN_PERIOD_NAMES[p]}</option>)}
+              </select>
+            </Row>
+            {A.sunPeriod === "day" && seasons && (
+              <div className="flex flex-wrap gap-1.5">
+                {seasons.map((s) => (
+                  <button key={s.date} type="button" onClick={() => set({ shadowDate: s.date })} aria-pressed={shadowDate === s.date}
+                    className={cn("rounded-full border px-2.5 py-1 text-xs", shadowDate === s.date ? "border-accent bg-accent/10 text-fg" : "border-border text-muted hover:text-fg")}>{s.label}</button>
+                ))}
+              </div>
+            )}
+            <Row label={A.sunPeriod === "day" ? "Date" : "Year of"}>
+              <input type="date" aria-label="Sun hours date" value={shadowDate ?? ""} onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && set({ shadowDate: e.target.value })} className={cn(smallInput, "w-36 text-left font-sans")} />
+            </Row>
+            <Row label="Enough sun from">
+              <div className="flex items-center gap-1.5">
+                <input type="number" aria-label="Hours of sun that count as enough" min={0.5} max={12} step={0.5} value={A.sunMin}
+                  onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0.5 && v <= 12) set({ sunMin: v }); }} className={cn(smallInput, "w-16")} />
+                <span className="text-xs text-muted">h</span>
+              </div>
+            </Row>
+            <Switch checked={A.sunTrees} onChange={(v) => set({ sunTrees: v })} label="Tree crowns cast shade (leaf-on)" />
+            <p className="text-[11px] text-muted">The note on the diagram gives the average and the share of open ground with at least this much sun. Cloud is not counted, and hills beyond the loaded area cast no shadow here.</p>
           </div>
         </PanelSection>
       )}

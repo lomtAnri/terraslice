@@ -1,5 +1,7 @@
 import type { XY } from "@/lib/geo/types";
-import { closed, hipRoof, parkingRow, prismShadow, shadowOffset, type Material, type Plan, type PlanElement, type TreeKind } from "@/lib/plan/model";
+import { planImages } from "./images";
+import { buildingLabel, closed, dimGeometry, hatchStrokes, hipRoof, parkingRow, prismShadow, roadEdges, shadowOffset, symbolPrims, type Material, type Plan, type PlanElement, type TreeKind } from "@/lib/plan/model";
+import { placeSymbol } from "@/lib/plan/symbols";
 
 /**
  * Drawing the site plan, shared by the editor and the export: the drawing (lines and fills as
@@ -63,6 +65,35 @@ const worldTransform = (g: CanvasRenderingContext2D, v: RenderView, dpr: number)
   g.setTransform(v.s * dpr, 0, 0, -v.s * dpr, (v.W / 2 - v.cx * v.s) * dpr, (v.H / 2 + v.cy * v.s) * dpr);
 const screenTransform = (g: CanvasRenderingContext2D, dpr: number) => g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+// --- images placed in the plan -------------------------------------------------------------------
+
+
+/** Draw an image element through the affine that maps its pixels onto its four corners. */
+function drawImageEl(g: CanvasRenderingContext2D, v: RenderView, dpr: number, e: PlanElement, alpha: number) {
+  const img = e.asset ? planImages.get(e.asset) : undefined;
+  const X = (p: XY) => (v.W / 2 + (p[0] - v.cx) * v.s) * dpr, Y = (p: XY) => (v.H / 2 - (p[1] - v.cy) * v.s) * dpr;
+  const [p0, p1, , p3] = e.pts;
+  g.save();
+  if (img && img.width > 0) {
+    const w = img.width, h = img.height;
+    g.setTransform((X(p1) - X(p0)) / w, (Y(p1) - Y(p0)) / w, (X(p3) - X(p0)) / h, (Y(p3) - Y(p0)) / h, X(p0), Y(p0));
+    g.globalAlpha = alpha;
+    g.globalCompositeOperation = e.blend === "multiply" ? "multiply" : "source-over";
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0);
+  } else {
+    // not loaded (yet): an outlined box with a cross, so the place is still visible
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalAlpha = alpha; g.strokeStyle = "#8a8f96"; g.lineWidth = 1; g.setLineDash([4, 3]);
+    g.beginPath();
+    e.pts.forEach((p, i) => (i ? g.lineTo(X(p) / dpr, Y(p) / dpr) : g.moveTo(X(p) / dpr, Y(p) / dpr)));
+    g.closePath(); g.moveTo(X(e.pts[0]) / dpr, Y(e.pts[0]) / dpr); g.lineTo(X(e.pts[2]) / dpr, Y(e.pts[2]) / dpr);
+    g.moveTo(X(e.pts[1]) / dpr, Y(e.pts[1]) / dpr); g.lineTo(X(e.pts[3]) / dpr, Y(e.pts[3]) / dpr);
+    g.stroke();
+  }
+  g.restore();
+}
+
 function trace(g: CanvasRenderingContext2D | Path2D, rings: XY[][], close: boolean) {
   for (const r of rings) {
     if (!r.length) continue;
@@ -84,6 +115,8 @@ export function pathOf(e: PlanElement): Path2D {
   p = new Path2D();
   if (e.kind === "circle" || e.kind === "tree") p.arc(e.pts[0][0], e.pts[0][1], e.r ?? 0, 0, Math.PI * 2);
   else if (e.kind === "parking") trace(p, [parkingRow(e).outline], true);
+  else if (e.kind === "dim") { const d = dimGeometry(e); trace(p, [[d.a2, d.b2]], false); }
+  else if (e.kind === "symbol") { for (const q of symbolPrims(e)) trace(p, [q.pts], q.closed); }
   else if (e.kind !== "text") { trace(p, [e.pts], closed(e)); }
   PATHS.set(e, p);
   return p;
@@ -319,6 +352,112 @@ function drawTree(g: CanvasRenderingContext2D, x: number, y: number, R: number, 
 // --- the drawing --------------------------------------------------------------------------------
 
 /** Plan elements as drawn: strokes and fills (materials as flat colours), bottom layer first. */
+/** Road surface colours by finish. */
+export const ROAD_FILL: Record<string, string> = { asphalt: "#d3d4d5", paving: "#e7dfd2", gravel: "#e4dccb" };
+const toScreenOf = (v: RenderView) => (p: XY): XY => [v.W / 2 + (p[0] - v.cx) * v.s, v.H / 2 - (p[1] - v.cy) * v.s];
+
+/** A closed shape's ring (circles as 48 corners) for hatching. */
+export function hatchRing(e: PlanElement): XY[] {
+  if (e.kind === "circle") { const [x, y] = e.pts[0], r = e.r ?? 0; return Array.from({ length: 48 }, (_, i) => [x + r * Math.cos((i / 48) * 2 * Math.PI), y + r * Math.sin((i / 48) * 2 * Math.PI)] as XY); }
+  return e.pts;
+}
+
+/** A hatch clipped to the shape, in hairlines; left out when its lines would be closer than 2 px. */
+function drawHatch(g: CanvasRenderingContext2D, v: RenderView, dpr: number, e: PlanElement, path: Path2D, alpha: number) {
+  const sp = e.hatchSpacing ?? 1;
+  if (!e.hatch || sp * v.s < 2.5) return;
+  const strokes = hatchStrokes(hatchRing(e), e.hatch, sp, e.hatchAngle ?? 45);
+  if (!strokes?.length) return;
+  worldTransform(g, v, dpr);
+  g.save(); g.clip(path, "evenodd");
+  g.globalAlpha = alpha; g.strokeStyle = e.stroke ?? "#1f2328"; g.lineWidth = (e.hatch === "dots" ? 2.2 : 0.9) / v.s; g.lineCap = "round";
+  g.beginPath(); for (const [a, b] of strokes) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+  g.restore();
+}
+
+/** An aligned dimension: extension lines, ticks and the value. */
+export function drawDim(g: CanvasRenderingContext2D, v: RenderView, dpr: number, e: PlanElement, alpha: number) {
+  const d = dimGeometry(e), color = e.stroke ?? "#1d4ed8";
+  worldTransform(g, v, dpr);
+  g.globalAlpha = alpha; g.strokeStyle = color; g.lineCap = "butt";
+  g.lineWidth = Math.max(0.6, (e.width || 0.18) * PX_PER_MM) / v.s;
+  g.beginPath(); for (const [a, b] of [...d.ext, [d.a2, d.b2] as [XY, XY]]) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+  g.lineWidth = Math.max(1.2, (e.width || 0.18) * 2.2 * PX_PER_MM) / v.s;
+  g.beginPath(); for (const [a, b] of d.ticks) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+  g.lineCap = "round";
+  const h = d.size * v.s;
+  if (h >= 4) {
+    screenTransform(g, dpr);
+    const [x, y] = toScreenOf(v)(d.at);
+    g.save(); g.translate(x, y); g.rotate((-d.angle * Math.PI) / 180);
+    g.font = `${h}px Helvetica, Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = color;
+    g.fillText(d.text, 0, 0); g.restore();
+  }
+  g.globalAlpha = 1;
+}
+
+/** A road: kerb lines and surface along the centre line, and a dashed centre line. */
+function drawRoad(g: CanvasRenderingContext2D, v: RenderView, dpr: number, e: PlanElement, alpha: number) {
+  if (e.pts.length < 2) return;
+  const rw = e.rw ?? 6, edge = Math.max(0.8, (e.width || 0.25) * PX_PER_MM) / v.s;
+  worldTransform(g, v, dpr);
+  const path = pathOf(e);
+  g.globalAlpha = alpha; g.lineJoin = "round"; g.lineCap = "butt";
+  g.strokeStyle = e.stroke ?? "#6b6f76"; g.lineWidth = rw; g.stroke(path);
+  g.strokeStyle = ROAD_FILL[e.material ?? "asphalt"] ?? ROAD_FILL.asphalt; g.lineWidth = Math.max(rw * 0.2, rw - 2 * edge); g.stroke(path);
+  if (e.centre !== false && rw >= 3) {
+    g.strokeStyle = e.stroke ?? "#6b6f76"; g.lineWidth = Math.max(0.6, 0.18 * PX_PER_MM) / v.s;
+    g.setLineDash([3, 3]); g.stroke(path); g.setLineDash([]);
+  }
+  g.lineCap = "round"; g.globalAlpha = 1;
+}
+
+/** A symbol's outlines, filled and drawn to scale. */
+function drawSymbol(g: CanvasRenderingContext2D, v: RenderView, dpr: number, prims: ReturnType<typeof symbolPrims>, alpha: number) {
+  worldTransform(g, v, dpr);
+  g.lineJoin = "round"; g.lineCap = "round";
+  for (const q of prims) {
+    g.beginPath(); trace(g, [q.pts], q.closed);
+    if (q.fill && q.closed) { g.globalAlpha = alpha; g.fillStyle = q.fill; g.fill(); }
+    if (q.stroke && q.w > 0) { g.globalAlpha = alpha; g.strokeStyle = q.stroke; g.lineWidth = Math.max(0.5, q.w * PX_PER_MM) / v.s; g.stroke(); }
+  }
+  g.globalAlpha = 1;
+}
+
+/** Access aisles hatched and the accessible sign in each accessible bay. */
+function drawAccessible(g: CanvasRenderingContext2D, v: RenderView, dpr: number, e: PlanElement, alpha: number, line: string) {
+  const p = parkingRow(e);
+  if (!p.accessible) return;
+  worldTransform(g, v, dpr);
+  for (const ring of p.aisles) {
+    const path = new Path2D(); trace(path, [ring], true);
+    g.save(); g.clip(path);
+    g.globalAlpha = alpha; g.strokeStyle = line; g.lineWidth = Math.max(0.6, 0.18 * PX_PER_MM) / v.s;
+    const strokes = hatchStrokes(ring, "lines", 0.4, 45) ?? [];
+    g.beginPath(); for (const [a, b] of strokes) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+    g.restore();
+  }
+  for (const sg of p.signs) drawSymbol(g, v, dpr, placeSymbol("accessible", sg.at, sg.angle - 90, 1), alpha);
+}
+
+/** A building's name and floors at its centre. */
+function drawBuildingLabel(g: CanvasRenderingContext2D, v: RenderView, dpr: number, e: PlanElement, alpha: number) {
+  const lb = buildingLabel(e);
+  if (!lb) return;
+  const h = lb.size * v.s;
+  if (h < 5) return;
+  screenTransform(g, dpr);
+  const [x, y] = toScreenOf(v)(lb.at);
+  g.globalAlpha = alpha; g.textAlign = "center"; g.textBaseline = "middle";
+  lb.lines.forEach((t, i) => {
+    const k = i ? 0.7 : 1, dy = (i - (lb.lines.length - 1) / 2) * h * 1.15;
+    g.font = `${i ? "" : "600 "}${h * k}px Helvetica, Arial, sans-serif`;
+    g.lineWidth = Math.max(2, h * 0.18); g.strokeStyle = "rgba(255,255,255,0.85)"; g.strokeText(t, x, y + dy);
+    g.fillStyle = "#2b2f35"; g.fillText(t, x, y + dy);
+  });
+  g.textAlign = "left"; g.textBaseline = "alphabetic"; g.globalAlpha = 1;
+}
+
 export function drawElements(g: CanvasRenderingContext2D, v: RenderView, dpr: number, plan: Plan, overrides?: Map<string, PlanElement>, skip?: (e: PlanElement) => boolean, strokesOnly = false) {
   const byLayer = new Map<string, PlanElement[]>();
   for (const e0 of plan.elements) { const e = overrides?.get(e0.id) ?? e0; const a = byLayer.get(e.layer); if (a) a.push(e); else byLayer.set(e.layer, [e]); }
@@ -329,6 +468,10 @@ export function drawElements(g: CanvasRenderingContext2D, v: RenderView, dpr: nu
       if (skip?.(e)) continue;
       const alpha = layer.opacity * e.opacity;
       if (e.kind === "text") { drawText(g, v, dpr, e, alpha); continue; }
+      if (e.kind === "image") { if (!strokesOnly) drawImageEl(g, v, dpr, e, alpha); continue; }
+      if (e.kind === "dim") { drawDim(g, v, dpr, e, alpha); continue; }
+      if (e.kind === "road") { if (!strokesOnly) drawRoad(g, v, dpr, e, alpha); continue; }
+      if (e.kind === "symbol") { if (!strokesOnly) drawSymbol(g, v, dpr, symbolPrims(e), alpha); continue; }
       worldTransform(g, v, dpr);
       const path = pathOf(e);
       if (e.kind === "tree") {
@@ -356,10 +499,12 @@ export function drawElements(g: CanvasRenderingContext2D, v: RenderView, dpr: nu
         g.globalAlpha = alpha * 0.5; g.fillStyle = "#c9cbcd"; g.fill(path);
         g.globalAlpha = alpha; g.strokeStyle = e.stroke ?? "#6b6f76"; g.lineWidth = Math.max(0.75, e.width * PX_PER_MM) / v.s;
         g.beginPath(); for (const [a, b] of p.dividers) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.moveTo(p.outline[2][0], p.outline[2][1]); g.lineTo(p.outline[3][0], p.outline[3][1]); g.stroke();
+        drawAccessible(g, v, dpr, e, alpha, e.stroke ?? "#6b6f76");
         continue;
       }
       const fill = strokesOnly ? null : e.material ? MATERIAL_COLOR[e.material] : e.role === "building" && !e.fill ? (e.roof === "flat" ? "#e9e6df" : e.roofColor ?? "#d9987a") : e.fill;
       if (fill && (closed(e) || e.kind === "circle")) { g.globalAlpha = alpha * (e.material || e.role === "building" ? 1 : e.fillOpacity); g.fillStyle = fill; g.fill(path, "evenodd"); }
+      if (e.hatch && (closed(e) || e.kind === "circle")) { drawHatch(g, v, dpr, e, path, alpha); worldTransform(g, v, dpr); }
       if (e.stroke && e.width > 0) {
         const px = Math.max(0.75, e.width * PX_PER_MM);
         g.globalAlpha = alpha; g.strokeStyle = e.stroke; g.lineWidth = px / v.s;
@@ -367,6 +512,7 @@ export function drawElements(g: CanvasRenderingContext2D, v: RenderView, dpr: nu
         g.stroke(path);
         g.setLineDash([]);
       }
+      if (e.role === "building" && !strokesOnly) drawBuildingLabel(g, v, dpr, e, alpha);
     }
   }
   g.globalAlpha = 1;
@@ -453,11 +599,22 @@ export function drawPresentation(g: CanvasRenderingContext2D, v: RenderView, dpr
   for (const e of els) {
     const alpha = (layerAlpha.get(e.layer) ?? 1) * e.opacity;
     b.globalAlpha = alpha;
+    if (e.kind === "image") { drawImageEl(b, v, dpr, e, alpha); worldTransform(b, v, dpr); b.globalAlpha = 1; continue; }
     if (e.kind === "parking") {
       const p = parkingRow(e);
       b.beginPath(); trace(b, [p.outline], true); surface("asphalt", MATERIAL_COLOR.asphalt);
       b.strokeStyle = "#ffffff"; b.lineWidth = Math.max(0.12, 1.2 / v.s);
       b.beginPath(); for (const [q, r] of p.dividers) { b.moveTo(q[0], q[1]); b.lineTo(r[0], r[1]); } b.stroke();
+      drawAccessible(b, v, dpr, e, alpha, "#ffffff"); worldTransform(b, v, dpr);
+      continue;
+    }
+    if (e.kind === "road" && e.pts.length >= 2) {
+      const [l, r] = roadEdges(e);
+      b.beginPath(); trace(b, [[...l, ...[...r].reverse()]], true);
+      const m = (e.material ?? "asphalt") as Material;
+      surface(m, MATERIAL_COLOR[m] ?? MATERIAL_COLOR.asphalt, "nonzero");
+      b.strokeStyle = "#9a9c9e"; b.lineWidth = Math.max(0.1, 1.1 / v.s); b.beginPath(); trace(b, [l, r], false); b.stroke();
+      if (e.centre !== false && (e.rw ?? 6) >= 3) { b.strokeStyle = "#ffffff"; b.lineWidth = Math.max(0.1, 1.2 / v.s); b.setLineDash([3, 3]); b.beginPath(); trace(b, [e.pts], false); b.stroke(); b.setLineDash([]); }
       continue;
     }
     if (e.role === "building" || !(closed(e) || e.kind === "circle")) continue;
@@ -522,6 +679,9 @@ export function drawPresentation(g: CanvasRenderingContext2D, v: RenderView, dpr
     b.strokeStyle = "#4a3b33"; b.lineWidth = 1.1 / v.s; b.stroke(pathOf(e));
   }
   b.globalAlpha = 1;
+  // site furniture over the ground and under the trees
+  for (const e of els) if (e.kind === "symbol") drawSymbol(b, v, dpr, symbolPrims(e), (layerAlpha.get(e.layer) ?? 1) * e.opacity);
+  worldTransform(b, v, dpr);
 
   // trees on top, lit from the same side
   screenTransform(b, dpr);
@@ -537,7 +697,8 @@ export function drawPresentation(g: CanvasRenderingContext2D, v: RenderView, dpr
   b.globalAlpha = 1;
 
   // the plan's lines and texts, the parcel and the user's files
-  drawElements(b, v, dpr, plan, overrides, (e) => e.kind === "tree" || e.kind === "parking" || e.kind === "clear" || e.role === "building", true);
+  drawElements(b, v, dpr, plan, overrides, (e) => e.kind === "tree" || e.kind === "parking" || e.kind === "clear" || e.role === "building" || e.kind === "road" || e.kind === "symbol", true);
+  for (const e of buildings) drawBuildingLabel(b, v, dpr, e, (layerAlpha.get(e.layer) ?? 1) * e.opacity);
   worldTransform(b, v, dpr);
   for (const u of extras.files) {
     if (!u.stroke) continue;

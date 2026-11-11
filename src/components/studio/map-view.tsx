@@ -14,6 +14,7 @@ import { BridgeLayer } from "./bridge-layer";
 import { distance, pathLength, polygonArea } from "@/lib/geo/measure";
 import type { ImportFeatureCollection } from "@/lib/import";
 import { TreeLayer, type TreeInstance } from "./tree-layer";
+import { classesFor, type BuildingMode } from "@/lib/geo/building-style";
 
 export type MapMode = "idle" | "draw-area" | "draw-section" | "measure" | "draw-parcel" | "pick-parcel" | "edit-parcel";
 
@@ -78,6 +79,22 @@ interface Props {
   onPickPolygon?: (pick: { ring: LngLat[]; label: string } | null) => void;
   /** the parcel after a corner was dragged, added or removed (edit-parcel mode) */
   onParcelEdit?: (ring: LngLat[], change: ParcelChange) => void;
+  /** how buildings are coloured, which classes are hidden, and the selected building */
+  buildingMode?: BuildingMode;
+  buildingHidden?: string[];
+  selectedBuilding?: string | null;
+  /** a building clicked on the map (its id), or null for a click on empty ground */
+  onBuildingClick?: (id: string | null) => void;
+}
+
+const SELECTED = "#e5532a";
+
+/** Fill colour of buildings for a colour mode (with the selected one picked out). */
+function buildingColor(mode: BuildingMode, dark: boolean, d3: boolean, sel: string | null | undefined): unknown {
+  const plain = d3 ? (dark ? "#6b7380" : "#e4e6ea") : dark ? "#4b525e" : "#c9ccd2";
+  const cls = classesFor(mode);
+  const base: unknown = mode === "figure" ? (dark ? "#eceef1" : "#1d1f23") : cls.length ? ["match", ["get", `b_${mode}`], ...cls.flatMap((c) => [c.key, c.color]), plain] : plain;
+  return sel ? ["case", ["==", ["get", "id"], sel], SELECTED, base] : base;
 }
 
 // MapLibre looks for its worker next to its own module, which no longer exists
@@ -164,7 +181,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     brightenDark(map);
     const add = (id: string, data: GeoJSON.FeatureCollection | GeoJSON.Feature = EMPTY) => { if (!map.getSource(id)) map.addSource(id, { type: "geojson", data }); };
     // elevation tiles go through our protocol, which levels lakes and rivers
-    if (!map.getSource("ts-dem")) map.addSource("ts-dem", { type: "raster-dem", tiles: [demTileUrl()], tileSize: 256, maxzoom: 15, encoding: "terrarium", attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>' });
+    if (!map.getSource("ts-dem")) map.addSource("ts-dem", { type: "raster-dem", tiles: [demTileUrl()], tileSize: 256, maxzoom: 15, encoding: "terrarium", attribution: '<a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a> · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>' });
     // MapLibre renders hillshade and 3D terrain better from separate sources
     if (!map.getSource("ts-dem-3d")) map.addSource("ts-dem-3d", { type: "raster-dem", tiles: [demTileUrl()], tileSize: 256, maxzoom: 15, encoding: "terrarium" });
     // the area outline is always visible, so its source carries the credit for generated trees
@@ -189,6 +206,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     } });
     layer({ id: "ts-buildings", type: "fill", source: "ts-buildings", paint: { "fill-color": P.dark ? "#4b525e" : "#c9ccd2", "fill-outline-color": P.dark ? "#9aa3b1" : "#30343a", "fill-opacity": 0.92 } });
     layer({ id: "ts-buildings-3d", type: "fill-extrusion", source: "ts-solids", layout: { visibility: "none" }, paint: { "fill-extrusion-color": P.dark ? "#6b7380" : "#e4e6ea", "fill-extrusion-height": ["get", "top"], "fill-extrusion-base": ["get", "base"], "fill-extrusion-opacity": 0.95, "fill-extrusion-vertical-gradient": true } });
+    layer({ id: "ts-building-sel", type: "line", source: "ts-buildings", filter: ["==", ["get", "id"], ""], paint: { "line-color": SELECTED, "line-width": 2.5 } });
     layer({ id: "ts-trees", type: "circle", source: "ts-trees", filter: ["!", ["has", "gen"]], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 1.5, 18, 6], "circle-color": "#5f9a48", "circle-stroke-color": "#2f5a22", "circle-stroke-width": 0.6, "circle-opacity": 0.85 } });
     layer({ id: "ts-area-line", type: "line", source: "ts-area", paint: { "line-color": "#e5532a", "line-width": 2.2 } });
     layer({ id: "ts-buildable-fill", type: "fill", source: "ts-buildable", paint: { "fill-color": "#2f9e44", "fill-opacity": 0.16 } });
@@ -402,7 +420,24 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     syncCornerHandles(ring);
   }, [setData, syncCornerHandles]);
 
+  const syncBuildingStyle = useCallback(() => {
+    const map = mapRef.current;
+    const P = latest.current;
+    if (!map || !map.getLayer("ts-buildings")) return;
+    const mode = P.buildingMode ?? "plain";
+    const hidden = classesFor(mode).length ? (P.buildingHidden ?? []) : [];
+    const filter = (hidden.length ? ["!", ["in", ["get", `b_${mode}`], ["literal", hidden]]] : null) as FilterSpecification | null;
+    map.setPaintProperty("ts-buildings", "fill-color", buildingColor(mode, P.dark, false, P.selectedBuilding) as never);
+    map.setPaintProperty("ts-buildings", "fill-outline-color", mode === "plain" ? (P.dark ? "#9aa3b1" : "#30343a") : (P.dark ? "#2b2f36" : "#ffffff"));
+    map.setPaintProperty("ts-buildings-3d", "fill-extrusion-color", buildingColor(mode, P.dark, true, P.selectedBuilding) as never);
+    map.setFilter("ts-buildings", filter);
+    map.setFilter("ts-buildings-3d", filter);
+    map.setFilter("ts-building-sel", ["==", ["get", "id"], P.selectedBuilding ?? ""]);
+    map.setLayoutProperty("ts-building-sel", "visibility", P.view3d ? "none" : "visible");
+  }, []);
+
   const syncAll = useCallback(() => {
+    syncBuildingStyle();
     syncParcel();
     syncArea(latest.current.area);
     syncPreview();
@@ -411,7 +446,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     syncImports();
     syncMeasure();
     sync3d();
-  }, [syncArea, syncPreview, syncSections, syncCircle, syncImports, syncMeasure, sync3d, syncParcel]);
+  }, [syncArea, syncPreview, syncSections, syncCircle, syncImports, syncMeasure, sync3d, syncParcel, syncBuildingStyle]);
 
   // create the map once
   useEffect(() => {
@@ -539,6 +574,15 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       if (d.kind === "draw") latest.current.onModeDone();
     };
     map.on("mouseup", finish);
+    // a hand over buildings that can be picked (other tools keep their own cursors)
+    map.on("mousemove", (e: MapMouseEvent) => {
+      const P2 = latest.current, canvas = map.getCanvas();
+      if (P2.mode !== "idle" || !P2.onBuildingClick) return;
+      const layer = P2.view3d ? "ts-buildings-3d" : "ts-buildings";
+      const over = !!map.getLayer(layer) && map.queryRenderedFeatures(e.point, { layers: [layer] }).length > 0;
+      if (over && !canvas.style.cursor) canvas.style.cursor = "pointer";
+      else if (!over && canvas.style.cursor === "pointer") canvas.style.cursor = "";
+    });
     map.on("click", (e: MapMouseEvent) => {
       const P2 = latest.current;
       if (P2.mode === "pick-parcel") {
@@ -581,7 +625,13 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       }
       if (P2.mode === "idle" && map.getLayer("ts-sections")) {
         const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ["ts-sections", "ts-section-ends"] })[0];
-        if (hit?.properties?.id) P2.onSectionClick(String(hit.properties.id));
+        if (hit?.properties?.id) { P2.onSectionClick(String(hit.properties.id)); return; }
+        // a building: the nearest one under the pointer, in whichever view is shown
+        if (P2.onBuildingClick) {
+          const layer = P2.view3d ? "ts-buildings-3d" : "ts-buildings";
+          const b = map.getLayer(layer) ? map.queryRenderedFeatures(e.point, { layers: [layer] })[0] : undefined;
+          P2.onBuildingClick(b?.properties?.id ? String(b.properties.id) : null);
+        }
       }
     });
     map.on("dblclick", (e: MapMouseEvent) => {
@@ -622,6 +672,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
 
   useEffect(() => { syncArea(props.area); }, [props.area, syncArea]);
   useEffect(() => { syncPreview(); }, [props.preview, props.layers, syncPreview]);
+  useEffect(() => { syncBuildingStyle(); }, [props.buildingMode, props.buildingHidden, props.selectedBuilding, props.view3d, props.dark, syncBuildingStyle]);
   useEffect(() => { syncSections(); }, [props.sections, props.activeSection, syncSections]);
   useEffect(() => { syncCircle(); }, [props.circle, syncCircle]);
   useEffect(() => { syncImports(); }, [props.imports, syncImports]);

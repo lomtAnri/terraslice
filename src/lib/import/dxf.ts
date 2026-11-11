@@ -102,6 +102,24 @@ function bspline(ctrl: XY[], knots: number[], degree: number, weights: number[],
   return out;
 }
 
+/**
+ * Georgian written with the AcadNusx family of fonts (common in Georgian CAD and cadastral files):
+ * Latin letters on the Georgian keyboard layout that the font draws as Georgian. Converted to real
+ * Georgian so the text is readable and searchable anywhere.
+ */
+const NUSX: Record<string, string> = {
+  a: "ა", b: "ბ", g: "გ", d: "დ", e: "ე", v: "ვ", z: "ზ", T: "თ", i: "ი", k: "კ", l: "ლ", m: "მ", n: "ნ", o: "ო", p: "პ", J: "ჟ", r: "რ", s: "ს", t: "ტ", u: "უ",
+  f: "ფ", q: "ქ", R: "ღ", y: "ყ", S: "შ", C: "ჩ", c: "ც", Z: "ძ", w: "წ", W: "ჭ", x: "ხ", j: "ჯ", h: "ჰ",
+};
+export const nusxToGeorgian = (s: string) => s.replace(/[A-Za-z]/g, (ch) => NUSX[ch] ?? ch);
+/** Whether a text style's font is one of the Latin-coded Georgian fonts. */
+const NUSX_FONT = /nusx|litnusx|acadmtavr|mtavr/i;
+
+/** Non-ASCII characters written as \U+XXXX (AutoCAD before 2007, and DXF writers that stay ASCII). */
+export function unicodeEscapes(s: string): string {
+  return s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+}
+
 /** MTEXT without its formatting codes. */
 export function plainMtext(s: string): string {
   return s
@@ -128,6 +146,8 @@ export function parseDxf(text: string): ParsedFile {
 
   let units: Units | undefined;
   const layers = new Map<string, SrcLayer>();
+  /** text styles whose font writes Georgian with Latin letters */
+  const nusxStyles = new Set<string>();
   const blocks = new Map<string, { base: XY; ents: Raw[] }>();
   let entities: Raw[] = [];
   const warnings: string[] = [];
@@ -155,6 +175,7 @@ export function parseDxf(text: string): ParsedFile {
       }
     } else if (name === "TABLES") {
       const [ents, j] = readEntities(i, new Set(["ENDSEC"]));
+      for (const e of ents) if (e.type === "STYLE" && NUSX_FONT.test(`${str(e, 3) ?? ""} ${str(e, 4) ?? ""}`)) nusxStyles.add((str(e, 2) ?? "").toUpperCase());
       for (const e of ents) if (e.type === "LAYER") {
         const n = str(e, 2) ?? "0";
         const ci = num(e, 62, 7), tc = str(e, 420), flags = num(e, 70);
@@ -229,12 +250,17 @@ export function parseDxf(text: string): ParsedFile {
       case "TEXT": case "ATTRIB": {
         const aligned = num(e, 72) !== 0 || num(e, 73) !== 0 || num(e, 74) !== 0;
         const at = aligned && e.codes.includes(11) ? P(11, 21) : P(10, 20);
-        return [{ entity: t, geometry: { type: "Point", coordinates: at }, text: str(e, 1) ?? "", textHeight: num(e, 40, 1), rotation: num(e, 50) }];
+        const raw = unicodeEscapes(str(e, 1) ?? "");
+        const georgian = nusxStyles.has((str(e, 7) ?? "STANDARD").toUpperCase());
+        return [{ entity: t, geometry: { type: "Point", coordinates: at }, text: georgian ? nusxToGeorgian(raw) : raw, textHeight: num(e, 40, 1), rotation: num(e, 50) }];
       }
       case "MTEXT": {
         const body = e.codes.flatMap((c, k) => (c === 3 ? [e.vals[k]] : [])).join("") + (str(e, 1) ?? "");
         const rot = e.codes.includes(11) ? (Math.atan2(num(e, 21), num(e, 11)) * 180) / Math.PI : num(e, 50);
-        return [{ entity: t, geometry: { type: "Point", coordinates: P(10, 20) }, text: plainMtext(body), textHeight: num(e, 40, 1), rotation: rot }];
+        // the style's font, or a font switched on inside the text (\fAcadNusx|…)
+        const georgian = nusxStyles.has((str(e, 7) ?? "STANDARD").toUpperCase()) || /\\f[^;|]*(nusx|mtavr)/i.test(body);
+        const plain = unicodeEscapes(plainMtext(body));
+        return [{ entity: t, geometry: { type: "Point", coordinates: P(10, 20) }, text: georgian ? nusxToGeorgian(plain) : plain, textHeight: num(e, 40, 1), rotation: rot }];
       }
       case "SOLID": case "TRACE": case "3DFACE": {
         const pts = [P(10, 20), P(11, 21), t === "3DFACE" ? P(12, 22) : P(13, 23), t === "3DFACE" ? P(13, 23) : P(12, 22)];

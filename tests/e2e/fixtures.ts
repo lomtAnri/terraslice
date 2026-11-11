@@ -13,7 +13,7 @@ export function height(lng: number, lat: number) {
   return 450 + 60 * Math.exp(-((x - 80) ** 2 + (y + 40) ** 2) / (2 * 220 ** 2)) + 0.015 * x;
 }
 
-function png(width: number, height: number, rgba: Uint8Array): Buffer {
+export function png(width: number, height: number, rgba: Uint8Array): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
     const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
@@ -28,19 +28,23 @@ function png(width: number, height: number, rgba: Uint8Array): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-export function terrariumTile(z: number, x: number, y: number): Buffer {
-  const rgba = new Uint8Array(256 * 256 * 4);
-  const n = Math.pow(2, z) * 256;
-  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-    const gx = x * 256 + i + 0.5, gy = y * 256 + j + 0.5;
+export function terrariumTile(z: number, x: number, y: number, size = 256): Buffer {
+  const rgba = new Uint8Array(size * size * 4);
+  const n = Math.pow(2, z) * size;
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const gx = x * size + i + 0.5, gy = y * size + j + 0.5;
     const lng = (gx / n) * 360 - 180;
     const lat = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * gy) / n));
-    const v = height(lng, lat) + 32768;
-    const k = (j * 256 + i) * 4;
+    // the tilt would leave the Terrarium range far away (zoomed-out tiles); real terrain stays within it
+    const v = Math.min(9000, Math.max(-500, height(lng, lat))) + 32768;
+    const k = (j * size + i) * 4;
     rgba[k] = Math.floor(v / 256); rgba[k + 1] = Math.floor(v % 256); rgba[k + 2] = Math.floor((v % 1) * 256); rgba[k + 3] = 255;
   }
-  return png(256, 256, rgba);
+  return png(size, size, rgba);
 }
+
+/** Deepest zoom the mock Mapterhorn serves (512 px tiles); deeper requests get 404 like the real service outside high-resolution areas. */
+export const MAPTERHORN_MAX_ZOOM = 13;
 
 export const STYLE = {
   version: 8,
@@ -55,6 +59,12 @@ export async function mockTiles(ctx: BrowserContext | Page) {
   await ctx.route(/tiles\.openfreemap\.org\/fonts\//, (r) => r.fulfill({ status: 200, contentType: "application/x-protobuf", body: Buffer.alloc(0), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.openfreemap\.org\/planet/, (r) => r.fulfill({ status: 503, body: "" }));
   await ctx.route(/tiles\.maps\.eox\.at/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png(1, 1, new Uint8Array([200, 210, 190, 255])), headers: { "access-control-allow-origin": "*" } }));
+  await ctx.route(/tiles\.mapterhorn\.com\/(\d+)\/(\d+)\/(\d+)\.webp/, (r) => {
+    const [z, x, y] = /\/(\d+)\/(\d+)\/(\d+)\.webp/.exec(r.request().url())!.slice(1).map(Number);
+    if (z > MAPTERHORN_MAX_ZOOM) return r.fulfill({ status: 404, body: "", headers: { "access-control-allow-origin": "*" } });
+    // PNG bytes under a .webp name: browsers decode by content, as they would the real WebP
+    return r.fulfill({ status: 200, contentType: "image/png", body: terrariumTile(z, x, y, 512), headers: { "access-control-allow-origin": "*" } });
+  });
   await ctx.route(/elevation-tiles-prod\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png/, (r) => {
     const m = /terrarium\/(\d+)\/(\d+)\/(\d+)\.png/.exec(r.request().url())!;
     r.fulfill({ status: 200, contentType: "image/png", body: terrariumTile(+m[1], +m[2], +m[3]), headers: { "access-control-allow-origin": "*" } });

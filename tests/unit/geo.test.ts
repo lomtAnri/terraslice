@@ -288,6 +288,36 @@ describe("building parts, trees and water", () => {
   const grid = syntheticGrid();
   const scene = buildScene(AREA, grid, tower, { ...DEFAULT_SETTINGS, layers: { ...DEFAULT_SETTINGS.layers, trees: true } });
 
+  it("applies corrections made on the map: height, floors, category, year; a new height replaces the parts", () => {
+    const edits = {
+      w105: { use: "office", levels: 5, levelHeight: 3.5, height: 17.5, year: 1975 },
+      w100: { use: "religious" },
+    };
+    const sc = buildScene(AREA, grid, tower, { ...DEFAULT_SETTINGS, buildings: { ...DEFAULT_SETTINGS.buildings, edits } });
+    const h = sc.buildings.find((b) => b.id === "w105")!;
+    expect(h.height + h.minHeight).toBeCloseTo(17.5);
+    expect(h).toMatchObject({ levels: 5, use: "office", year: 1975, edited: true, levelHeight: 3.5, tagged: true });
+    // a category alone keeps the parts, which take on the outline's category
+    expect(sc.solids.filter((b) => b.parent === "w100").map((b) => b.use)).toEqual(["religious", "religious", "religious", "religious"]);
+    // a height on the tower replaces its parts with one block
+    const block = buildScene(AREA, grid, tower, { ...DEFAULT_SETTINGS, buildings: { ...DEFAULT_SETTINGS.buildings, edits: { w100: { height: 40, levels: 13, levelHeight: 3 } } } });
+    expect(block.solids.map((b) => b.id).sort()).toEqual(["w100", "w105"]);
+    expect(block.solids.find((b) => b.id === "w100")!.height).toBeCloseTo(40);
+  });
+
+  it("guesses the category of unlabelled buildings from the land use they stand in", () => {
+    const withLanduse: OsmFeature[] = [
+      ...tower,
+      { id: "w200", kind: "landuse", cls: "residential", geom: { type: "Polygon", coordinates: [ring(150, 50, 300, 200)] } },
+      { id: "w201", kind: "building", cls: "yes", height: 9, geom: { type: "Polygon", coordinates: [ring(250, 150, 270, 170)] } },
+    ];
+    const sc = buildScene(AREA, grid, withLanduse, DEFAULT_SETTINGS);
+    expect(sc.buildings.find((b) => b.id === "w201")!.inferred).toBe("residential");
+    // a mapped type is never overridden, and the tower outside any land use gets no guess
+    expect(sc.buildings.find((b) => b.id === "w105")!.inferred).toBeUndefined();
+    expect(sc.buildings.find((b) => b.id === "w100")!.inferred).toBeUndefined();
+  });
+
   it("parses building:part with min_height and min_level", () => {
     const f = normalizeOverpass([
       { type: "way", id: 1, tags: { "building:part": "yes", min_height: "57", height: "64" }, geometry: [{ lat: 0, lon: 0 }, { lat: 0, lon: 1e-4 }, { lat: 1e-4, lon: 1e-4 }, { lat: 0, lon: 0 }] },

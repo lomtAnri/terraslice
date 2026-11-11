@@ -1,5 +1,8 @@
 /* Apply SQL migrations from ./drizzle. Usage: npm run db:migrate (reads DATABASE_URL, also from .env.local / .env).
-   DATABASE_URL=pglite:./.data/pglite uses the embedded PostgreSQL stored in that folder. */
+   DATABASE_URL=pglite:./.data/pglite uses the embedded PostgreSQL stored in that folder.
+   --if-configured (used by the Vercel build): do nothing when no PostgreSQL server is configured,
+   instead of failing. A failed migration still fails the build, so a deploy never goes live with
+   code that expects tables the database does not have. */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -13,9 +16,15 @@ for (const f of [".env.local", ".env"]) {
 
 async function main() {
   const url = process.env.DATABASE_URL;
+  const optional = process.argv.includes("--if-configured");
   if (!url) {
+    if (optional) { console.log("No DATABASE_URL: skipping migrations."); return; }
     console.error("DATABASE_URL is not set.");
     process.exit(1);
+  }
+  if (optional && url.startsWith("pglite:") && process.env.VERCEL) {
+    console.log("PGlite is not used on Vercel: skipping migrations.");
+    return;
   }
   const migrationsFolder = "./drizzle";
   if (url.startsWith("pglite:")) {

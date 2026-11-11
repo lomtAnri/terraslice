@@ -1,3 +1,4 @@
+import { isNoData } from "./dem-repair";
 import { latToPy, lngToPx, pxToLng, pyToLat, TILE_SIZE } from "./mercator";
 import type { LngLat } from "./types";
 
@@ -47,7 +48,7 @@ export function terrariumHeight(r: number, g: number, b: number): number {
   return r * 256 + g + b / 256 - 32768;
 }
 
-/** Copy one decoded RGBA tile into the grid window. */
+/** Copy one decoded RGBA tile into the grid window. "No data" pixels become NaN, for fillGaps. */
 export function blitTerrariumTile(grid: DemGrid, tile: TileRef, rgba: Uint8ClampedArray | Uint8Array): void {
   const tx = tile.x * TILE_SIZE - grid.x0;
   const ty = tile.y * TILE_SIZE - grid.y0;
@@ -58,7 +59,8 @@ export function blitTerrariumTile(grid: DemGrid, tile: TileRef, rgba: Uint8Clamp
       const gx = tx + i;
       if (gx < 0 || gx >= grid.width) continue;
       const k = (j * TILE_SIZE + i) * 4;
-      grid.data[gy * grid.width + gx] = terrariumHeight(rgba[k], rgba[k + 1], rgba[k + 2]);
+      const h = terrariumHeight(rgba[k], rgba[k + 1], rgba[k + 2]);
+      grid.data[gy * grid.width + gx] = isNoData(h) ? NaN : h;
     }
   }
 }
@@ -194,7 +196,7 @@ export function levelWater(grid: DemGrid, polygons: LngLat[][][], percentile = 0
       }
     }
     if (cells.length < 4) continue;
-    const vals = cells.map((c) => data[c]).filter(Number.isFinite).sort((a, b) => a - b);
+    const vals = cells.map((c) => data[c]).filter((v) => Number.isFinite(v) && !isNoData(v)).sort((a, b) => a - b);
     if (!vals.length) continue;
     let level = vals[Math.min(vals.length - 1, Math.floor(vals.length * percentile))];
     // some models carry the sea and river bed (bathymetry) instead of the water surface: then the
@@ -208,7 +210,7 @@ export function levelWater(grid: DemGrid, polygons: LngLat[][][], percentile = 0
           const x = xa + ((xb - xa) * t) / n, y = ya + ((yb - ya) * t) / n;
           if (x >= 0 && y >= 0 && x <= W - 1 && y <= H - 1) {
             const v = sampleAt(grid, grid.x0 + x + 0.5, grid.y0 + y + 0.5);
-            if (Number.isFinite(v)) edge.push(v);
+            if (Number.isFinite(v) && !isNoData(v)) edge.push(v);
           }
         }
       }
@@ -233,6 +235,7 @@ export function levelTile(rgba: Uint8ClampedArray, size: number, z: number, x: n
   let changed = false;
   const xs: number[] = [];
   for (const w of list) {
+    if (!Number.isFinite(w.level) || isNoData(w.level)) continue;
     const v = Math.min(65535.99, Math.max(0, w.level + 32768));
     const r = Math.floor(v / 256), g = Math.floor(v) % 256, b = Math.min(255, Math.round((v - Math.floor(v)) * 256));
     const rings = w.rings.map((ring) => ring.map(([lng, lat]) => [px(lng), py(lat)] as [number, number]));

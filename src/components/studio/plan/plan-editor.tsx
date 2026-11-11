@@ -1,14 +1,15 @@
 "use client";
 
-import { Building2, Circle, Eraser, Grid3x3, RotateCw, Hand, Magnet, Minus, MousePointer2, Pentagon, Redo2, Scan, Spline, Square, SquareParking, TreeDeciduous, Trees, Type, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Armchair, Building2, Circle, Eraser, Grid3x3, RotateCw, Hand, Magnet, Maximize2, Minimize2, Minus, MousePointer2, Move3d, MoveHorizontal, Pentagon, Redo2, Route, Ruler, Save, Scan, ScanSearch, Spline, Square, SquareParking, TreeDeciduous, Trees, Type, Undo2, Upload, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { XY } from "@/lib/geo/types";
 import {
-  alongPath, atDistance, bbox, constrain, hits, inBox, makeElement, parkingRow, PointIndex, r3, rotate, roundPt, segments, snapPoint, snapTargets, textBox, translate, unionBox,
-  TREE_KINDS, type Box, type Plan, type PlanElement, type Snap, type TreeKind,
+  alongPath, atDistance, bbox, calibration, constrain, dimGeometry, fitSimilarity, groupElements, hits, inBox, makeElement, parkingRow, PointIndex, r3, ringArea, rotate, roundPt, segments, simScale, snapPoint, snapSpecial, snapTargets, textBox, transformElement, translate, ungroupElements, unionBox, withGroups,
+  PARK_ANGLES, TREE_KINDS, type Box, type ParkAngle, type Plan, type PlanElement, type Similarity, type Snap, type TreeKind,
 } from "@/lib/plan/model";
-import { drawElements, drawPresentation, drawUnderlay, pathOf, type PresentExtras, type PresentScene, type UnderlayGroup, type UnderText } from "./render";
+import { SYMBOL_NAME, SYMBOLS, type SymbolKind } from "@/lib/plan/symbols";
+import { drawDim, drawElements, drawPresentation, drawUnderlay, pathOf, type PresentExtras, type PresentScene, type UnderlayGroup, type UnderText } from "./render";
 
 /**
  * The site plan canvas: a vector drawing in metres over a pale copy of the site (map layers,
@@ -16,11 +17,15 @@ import { drawElements, drawPresentation, drawUnderlay, pathOf, type PresentExtra
  * drawn and drags live in refs so the rest of the studio does not re-render while the mouse moves.
  */
 
-export type PlanTool = "select" | "hand" | "line" | "polyline" | "polygon" | "rect" | "circle" | "text" | "building" | "tree" | "treerow" | "parking" | "erase" | "rotate";
-export const TOOL_KEYS: Record<string, PlanTool> = { v: "select", h: "hand", l: "line", p: "polyline", g: "polygon", r: "rect", c: "circle", t: "text", b: "building", e: "tree", w: "treerow", k: "parking", x: "erase", o: "rotate" };
-const DRAW_TOOLS: PlanTool[] = ["line", "polyline", "polygon", "rect", "circle", "text", "building", "tree", "treerow", "parking"];
+export type PlanTool = "select" | "hand" | "line" | "polyline" | "polygon" | "rect" | "circle" | "text" | "building" | "tree" | "treerow" | "parking" | "erase" | "rotate" | "measure" | "calibrate" | "align" | "dim" | "road" | "symbol";
+export const TOOL_KEYS: Record<string, PlanTool> = { v: "select", h: "hand", l: "line", p: "polyline", g: "polygon", r: "rect", c: "circle", t: "text", b: "building", e: "tree", w: "treerow", k: "parking", x: "erase", o: "rotate", m: "measure", d: "dim", a: "road", y: "symbol" };
+/** tools that act on the selection with control points */
+const REF_TOOLS: PlanTool[] = ["calibrate", "align"];
+
+export type SaveState = "saved" | "unsaved" | "saving" | "failed" | "local";
+const DRAW_TOOLS: PlanTool[] = ["line", "polyline", "polygon", "rect", "circle", "text", "building", "tree", "treerow", "parking", "dim", "road", "symbol"];
 /** tools that collect corners until Enter, a double-click or the first corner again */
-const PATH_TOOLS: PlanTool[] = ["polyline", "polygon", "building", "treerow"];
+const PATH_TOOLS: PlanTool[] = ["polyline", "polygon", "building", "treerow", "road"];
 const TREE_NAMES: Record<TreeKind, string> = { broadleaf: "Broadleaf", round: "Round", conifer: "Conifer", blossom: "Blossom" };
 
 export type { UnderlayGroup };
@@ -54,6 +59,14 @@ export interface PlanEditorProps {
   canRedo: boolean;
   /** delete, duplicate, copy and paste the selection (shared with the panel) */
   actions: { remove: () => void; duplicate: () => void; copy: () => void; paste: () => void; selectAll: () => void; nudge: (dx: number, dy: number) => void };
+  /** files dropped on the canvas or chosen with Import, with the view's centre and width to place them */
+  onImport?: (files: File[], at: { center: XY; width: number }) => void;
+  onSave?: () => void;
+  saveState?: SaveState;
+  /** bumps when placed pictures finish loading, so the canvas draws them */
+  imagesVersion?: number;
+  /** frame this box when `n` changes (after an import) */
+  focus?: { box: Box; n: number } | null;
 }
 
 interface View { cx: number; cy: number; s: number }
@@ -67,6 +80,40 @@ type Drag =
 
 const ACCENT = "#1f6feb";
 const NICE = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+/** What the measure tool shows: the last segment, the total and, for three points or more, the area. */
+function measureText(pts: XY[], done: boolean): string {
+  if (!pts.length) return "Click points to measure · Enter closes the area · Esc clears";
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const last = pts.length > 1 ? Math.hypot(pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]) : 0;
+  const parts = [pts.length > 2 ? `total ${fmt(total)} m` : `${fmt(last)} m`];
+  if (pts.length > 2) parts.unshift(`${fmt(last)} m`);
+  if (pts.length > 2) parts.push(`${done ? "area" : "area if closed"} ${fmt(ringArea(pts))} m²`, `perimeter ${fmt(total + Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]))} m`);
+  return parts.join(" · ");
+}
+
+/** The corners a single selected element can be dragged by. */
+function handlesOf(e: PlanElement): XY[] {
+  if (e.kind === "circle" || e.kind === "tree") return [e.pts[0], [e.pts[0][0] + (e.r ?? 0), e.pts[0][1]]];
+  if (e.kind === "text" || e.kind === "symbol") return [];
+  if (e.kind === "dim") { const d = dimGeometry(e); return [e.pts[0], e.pts[1], [(d.a2[0] + d.b2[0]) / 2, (d.a2[1] + d.b2[1]) / 2]]; }
+  return e.pts;
+}
+
+/** Signed distance of p from the line through a and b (+ on the left of a→b). */
+const sideDist = (a: XY, b: XY, p: XY) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L; };
+
+/** The dimension being drawn: its two points, and the cursor setting how far it stands off. */
+function dimDraft(d: XY[], cur: XY, size = 0.5): PlanElement | null {
+  const a = d[0], b = d[1] ?? cur;
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) return null;
+
+  return { id: "draft", layer: "notes", kind: "dim", pts: [a, b], offset: d[1] ? sideDist(a, b, cur) : 0, size, stroke: "#1f6feb", width: 0.18, dash: "solid", fill: null, fillOpacity: 1, opacity: 1 };
+}
+
+/** A dimension's text height: a round size about 11 px tall at the zoom it is drawn at. */
+const dimSize = (s: number) => Math.max(0.1, NICE.find((n) => n * s >= 11) ?? 1);
+
 const fmt = (v: number) => (Math.abs(v) >= 1000 ? v.toLocaleString("en-US", { maximumFractionDigits: 1 }) : v.toFixed(Math.abs(v) < 10 ? 2 : 1));
 
 export function PlanEditor(props: PlanEditorProps) {
@@ -79,7 +126,17 @@ export function PlanEditor(props: PlanEditorProps) {
     typed: "", space: false, shift: false, overrides: new Map<string, PlanElement>(), screen: null as [number, number] | null,
     /** rotating, AutoCAD style: the base point, the shapes as they were, and the angle shown */
     rot: null as null | { base: XY; orig: PlanElement[]; angle: number },
+    /** calibrating: two points on the selection; aligning: pairs of (point on the selection, where it belongs) */
+    cal: [] as XY[],
+    ali: [] as XY[],
+    /** measuring: the points clicked, and whether the measure is finished */
+    meas: [] as XY[],
+    measDone: false,
   });
+  const box = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const [zoomLabel, setZoomLabel] = useState("");
   const [hud, setHud] = useState({ cursor: null as XY | null, typed: "", readout: "" });
   const [textEdit, setTextEdit] = useState<{ at: XY; left: number; top: number; id: string | null; value: string; size: number } | null>(null);
   const raf = useRef(0);
@@ -197,8 +254,8 @@ export function PlanEditor(props: PlanEditorProps) {
     }
     if (selected.length === 1 && P.tool === "select") {
       const e = selected[0];
-      const handles = e.kind === "circle" || e.kind === "tree" ? [e.pts[0], [e.pts[0][0] + (e.r ?? 0), e.pts[0][1]] as XY] : e.kind === "text" ? [e.pts[0]] : e.pts;
-      if (e.kind === "polyline" || e.kind === "polygon" || e.kind === "line") {
+      const handles = handlesOf(e);
+      if (e.kind === "polyline" || e.kind === "polygon" || e.kind === "line" || e.kind === "road") {
         for (const [a, b] of segments(e)) {
           const x = sx((a[0] + b[0]) / 2), y = sy((a[1] + b[1]) / 2);
           g.beginPath(); g.arc(x, y, 3.5, 0, Math.PI * 2); g.fillStyle = "rgba(31,111,235,0.35)"; g.fill();
@@ -218,11 +275,24 @@ export function PlanEditor(props: PlanEditorProps) {
       g.strokeStyle = ACCENT; g.lineWidth = 1.5; g.setLineDash([6, 4]);
       g.beginPath();
       if (P.tool === "parking") {
-        const row = parkingRow({ ...makeElement("parking", P.plan.layers[0], [d[0], cur]), depth: P.plan.tools.depth, bay: P.plan.tools.bay, side: S.shift ? -1 : 1 });
+        const row = parkingRow({ ...makeElement("parking", P.plan.layers[0], [d[0], cur]), depth: P.plan.tools.depth, bay: P.plan.tools.bay, side: S.shift ? -1 : 1, parkAngle: P.plan.tools.parkAngle, accessible: P.plan.tools.accessible });
         row.outline.forEach(([x, y], i) => (i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y)))); g.closePath();
         for (const [a, b2] of row.dividers) { g.moveTo(sx(a[0]), sy(a[1])); g.lineTo(sx(b2[0]), sy(b2[1])); }
       } else if (P.tool === "rect") {
         const [a] = d; g.rect(sx(Math.min(a[0], cur[0])), sy(Math.max(a[1], cur[1])), Math.abs(cur[0] - a[0]) * v.s, Math.abs(cur[1] - a[1]) * v.s);
+      } else if (P.tool === "dim") {
+        g.setLineDash([]);
+        const draftDim = dimDraft(d, cur, dimSize(v.s));
+        if (draftDim) drawDim(g, { cx: v.cx, cy: v.cy, s: v.s, W, H }, dpr, draftDim, 0.9);
+        screen();
+        g.setLineDash([6, 4]); g.strokeStyle = ACCENT; g.lineWidth = 1.5; g.beginPath();
+      } else if (P.tool === "road") {
+        const rw = P.plan.tools.roadWidth;
+        g.setLineDash([]);
+        g.save(); g.strokeStyle = "rgba(107,111,118,0.28)"; g.lineWidth = rw * v.s; g.lineJoin = "round"; g.lineCap = "butt";
+        g.beginPath(); [...d, cur].forEach(([x, y], i) => (i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y)))); g.stroke(); g.restore();
+        g.setLineDash([6, 4]); g.beginPath();
+        [...d, cur].forEach(([x, y], i) => (i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y))));
       } else if (P.tool === "circle") {
         g.arc(sx(d[0][0]), sy(d[0][1]), Math.hypot(cur[0] - d[0][0], cur[1] - d[0][1]) * v.s, 0, Math.PI * 2);
         g.moveTo(sx(d[0][0]), sy(d[0][1])); g.lineTo(sx(cur[0]), sy(cur[1]));
@@ -250,6 +320,40 @@ export function PlanEditor(props: PlanEditorProps) {
       g.fillStyle = "#ffffff"; g.beginPath(); g.arc(bx0, by0, 4.5, 0, Math.PI * 2); g.fill(); g.stroke();
     }
 
+    // measuring, calibrating and aligning: their points and lines
+    const mark = (p: XY, label?: string, color = ACCENT) => {
+      const [x, y] = toScreen(p);
+      g.fillStyle = "#ffffff"; g.strokeStyle = color; g.lineWidth = 1.6;
+      g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      if (label) { g.font = "bold 11px Helvetica, Arial, sans-serif"; g.fillStyle = color; g.fillText(label, x + 7, y - 7); }
+    };
+    if (P.tool === "measure" && S.meas.length) {
+      const pts = S.measDone || !cur ? S.meas : [...S.meas, cur];
+      g.strokeStyle = "#e5532a"; g.lineWidth = 1.6; g.setLineDash([6, 4]);
+      g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y))));
+      if (S.measDone && pts.length > 2) g.closePath();
+      g.stroke(); g.setLineDash([]);
+      if (S.measDone && pts.length > 2) { g.fillStyle = "rgba(229,83,42,0.08)"; g.fill(); }
+      S.meas.forEach((p) => mark(p, undefined, "#e5532a"));
+    }
+    if (P.tool === "calibrate" && S.cal.length) {
+      const pts = S.cal.length < 2 && cur ? [...S.cal, cur] : S.cal;
+      g.strokeStyle = ACCENT; g.lineWidth = 1.6; g.setLineDash([6, 4]);
+      g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y)))); g.stroke(); g.setLineDash([]);
+      S.cal.forEach((p, i) => mark(p, i ? "B" : "A"));
+    }
+    if (P.tool === "align" && S.ali.length) {
+      for (let i = 0; i < S.ali.length; i += 2) {
+        const a = S.ali[i], b = S.ali[i + 1] ?? (cur && i === S.ali.length - 1 ? cur : null);
+        if (b) {
+          g.strokeStyle = "#2f9e44"; g.lineWidth = 1.6; g.setLineDash([6, 4]);
+          g.beginPath(); g.moveTo(sx(a[0]), sy(a[1])); g.lineTo(sx(b[0]), sy(b[1])); g.stroke(); g.setLineDash([]);
+        }
+        mark(a, `${i / 2 + 1}`);
+        if (S.ali[i + 1]) mark(S.ali[i + 1], `${i / 2 + 1}′`, "#2f9e44");
+      }
+    }
+
     // where the cursor snaps
     if (S.snap && S.cursor && P.tool !== "hand") {
       const [x, y] = toScreen(S.snap.p);
@@ -258,6 +362,8 @@ export function PlanEditor(props: PlanEditorProps) {
       else if (S.snap.kind === "mid") { g.moveTo(x, y - 6); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath(); }
       else if (S.snap.kind === "center") g.arc(x, y, 5.5, 0, Math.PI * 2);
       else if (S.snap.kind === "edge") { g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); }
+      else if (S.snap.kind === "inter") { g.moveTo(x - 6, y - 6); g.lineTo(x + 6, y + 6); g.moveTo(x + 6, y - 6); g.lineTo(x - 6, y + 6); g.rect(x - 3, y - 3, 6, 6); }
+      else if (S.snap.kind === "perp") { g.moveTo(x - 6, y + 5); g.lineTo(x + 6, y + 5); g.moveTo(x - 6, y + 5); g.lineTo(x - 6, y - 7); g.moveTo(x - 6, y - 1); g.lineTo(x, y - 1); g.lineTo(x, y + 5); }
       else { g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); }
       g.stroke();
     }
@@ -286,19 +392,22 @@ export function PlanEditor(props: PlanEditorProps) {
     g.beginPath(); g.moveTo(W - 26, 22); g.lineTo(W - 32, 40); g.lineTo(W - 26, 36); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(W - 26, 22); g.lineTo(W - 20, 40); g.lineTo(W - 26, 36); g.closePath(); g.strokeStyle = "#1f2328"; g.lineWidth = 1; g.stroke();
     g.font = "bold 11px Helvetica, Arial, sans-serif"; g.textAlign = "center"; g.fillText("N", W - 26, 16); g.textAlign = "left";
+    // the screen scale, as on paper: 1:n with a screen pixel taken as 0.26 mm
+    const n = Math.round(1000 / (v.s * 0.2646));
+    setZoomLabel(`1:${n >= 10000 ? Math.round(n / 100) * 100 : n >= 1000 ? Math.round(n / 10) * 10 : n}`);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the view and props through refs
   }, []);
 
   const redraw = useCallback(() => { cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(render); }, [render]);
   useEffect(() => { redrawRef.current = redraw; });
   // a new drawing or surroundings: the presentation is drawn again
-  useEffect(() => { presVersion.current++; }, [props.plan, props.underlay]);
+  useEffect(() => { presVersion.current++; }, [props.plan, props.underlay, props.imagesVersion]);
 
   // first view, size changes and prop changes
   useEffect(() => {
     if (!view.current) fitTo(contentBox());
     redraw();
-  }, [props.plan, props.underlay, props.selection, props.tool, under, fitTo, contentBox, redraw]);
+  }, [props.plan, props.underlay, props.selection, props.tool, props.imagesVersion, under, fitTo, contentBox, redraw]);
   useEffect(() => {
     const c = cv.current;
     if (!c) return;
@@ -330,10 +439,24 @@ export function PlanEditor(props: PlanEditorProps) {
     }
     const fromUnder = snapPoint(p, tol, { ...o, edge: false, grid: false }, P.underlay.points, []);
     if (fromUnder && (!best || Math.hypot(fromUnder.p[0] - p[0], fromUnder.p[1] - p[1]) < bd)) best = fromUnder;
-    if (best) return best;
+    if (best && best.kind !== "mid") return best;
     const edges: [XY, XY][] = [];
-    if (o.edge) for (const e of P.plan.elements) if (!skip.has(e.id) && vis.has(e.layer) && e.kind !== "text") edges.push(...segments(e));
-    return snapPoint(p, tol, { ...o, point: false, mid: false }, null, o.edge ? [...edges, ...P.underlay.edges] : []);
+    if (o.edge || o.inter || o.perp) {
+      for (const e of P.plan.elements) {
+        if (skip.has(e.id) || !vis.has(e.layer) || e.kind === "text" || e.kind === "image") continue;
+        const [x0, y0, x1, y1] = bbox(e);
+        if (p[0] < x0 - tol || p[0] > x1 + tol || p[1] < y0 - tol || p[1] > y1 + tol) continue;
+        edges.push(...segments(e));
+      }
+      edges.push(...P.underlay.edges);
+    }
+    // crossings beat midpoints; perpendicular feet need the point being drawn from
+    const S = st.current;
+    const from = DRAW_TOOLS.includes(P.tool) && S.draft.length ? S.draft[S.draft.length - 1] : null;
+    const special = snapSpecial(p, tol, edges, o, from);
+    if (special && (special.kind === "inter" || !best)) return special;
+    if (best) return best;
+    return snapPoint(p, tol, { ...o, point: false, mid: false }, null, o.edge ? edges : []);
   }, []);
 
   const pick = useCallback((p: XY): PlanElement | null => {
@@ -359,7 +482,7 @@ export function PlanEditor(props: PlanEditorProps) {
   /** The layer a new element goes on: site elements to their usual layer when it is there and open, otherwise the highlighted one. */
   const activeLayer = () => {
     const P = live.current;
-    const home = P.tool === "tree" || P.tool === "treerow" || P.tool === "erase" ? "landscape" : P.tool === "parking" ? "roads" : P.tool === "building" ? "buildings" : null;
+    const home = P.tool === "tree" || P.tool === "treerow" || P.tool === "erase" || P.tool === "symbol" ? "landscape" : P.tool === "parking" || P.tool === "road" ? "roads" : P.tool === "building" ? "buildings" : P.tool === "dim" ? "notes" : null;
     const own = home ? P.plan.layers.find((l) => l.id === home && l.visible && !l.locked) : undefined;
     return own ?? P.plan.layers.find((l) => l.id === P.plan.active) ?? P.plan.layers[0];
   };
@@ -384,6 +507,49 @@ export function PlanEditor(props: PlanEditorProps) {
     if (commit) P.setTool("select");
   }, []);
 
+  const applySimilarity = (t: Similarity, message: string, scaled: boolean) => {
+    const P = live.current;
+    const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+    const ids = new Set(P.plan.elements.filter((e) => P.selection.includes(e.id) && usable.has(e.layer)).map((e) => e.id));
+    if (!ids.size) return;
+    P.onCommit({ ...P.plan, elements: P.plan.elements.map((e) => (ids.has(e.id) ? { ...transformElement(e, t), ...(e.kind === "image" && scaled ? { calibrated: true } : {}) } : e)) });
+    setHud((h) => ({ ...h, readout: message }));
+  };
+  /** Scale the selection so the distance between the two picked points becomes `real` metres. */
+  const applyCalibration = (real: number) => {
+    const P = live.current, S = st.current;
+    const [a, b] = S.cal;
+    const t = a && b && real > 0 ? calibration(a, b, real, a) : null;
+    if (!t) { setHud((h) => ({ ...h, readout: real > 0 ? "Pick two different points" : "Type the real distance in metres, then Enter" })); return; }
+    applySimilarity(t, `Calibrated: ×${simScale(t).toPrecision(5)} (${fmt(Math.hypot(b[0] - a[0], b[1] - a[1]))} m → ${fmt(real)} m)`, true);
+    S.cal = []; S.typed = ""; setHud((h) => ({ ...h, typed: "" }));
+    P.setTool("select");
+  };
+  /** Move, turn and (unless the tool option says otherwise) scale the selection onto the target points. */
+  const applyAlign = () => {
+    const P = live.current, S = st.current;
+    const n = Math.floor(S.ali.length / 2);
+    const from = Array.from({ length: n }, (_, i) => S.ali[2 * i]), to = Array.from({ length: n }, (_, i) => S.ali[2 * i + 1]);
+    const r = fitSimilarity(from, to, !P.plan.tools.alignScale);
+    if (!r) { setHud((h) => ({ ...h, readout: "Pick at least two pairs of points: a point on the selection, then where it belongs" })); return; }
+    const k = simScale(r.t);
+    applySimilarity(r.t, `Aligned with ${n} pair${n > 1 ? "s" : ""}${P.plan.tools.alignScale ? ` · scale ×${k.toPrecision(5)}` : ""}${n > 2 ? ` · error ${fmt(r.rms)} m (largest ${fmt(Math.max(...r.residuals))} m)` : ""}`, P.plan.tools.alignScale);
+    S.ali = [];
+    P.setTool("select");
+  };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importFiles = (files: File[]) => {
+    const P = live.current, v = view.current;
+    if (!P.onImport || !v) return;
+    const { W } = size();
+    P.onImport(files, { center: [v.cx, v.cy], width: (W * 0.6) / v.s });
+  };
+  const zoomToSelection = () => {
+    const P = live.current;
+    const b = unionBox(P.plan.elements.filter((e) => P.selection.includes(e.id)).map(bbox));
+    if (b) { fitTo(b); redraw(); }
+  };
+
   /** The draft as an element, when it has enough points. */
   const finish = useCallback((closeIt = false) => {
     const P = live.current, S = st.current, d = S.draft;
@@ -393,6 +559,9 @@ export function PlanEditor(props: PlanEditorProps) {
     else if (P.tool === "building" && d.length >= 3) {
       const t = P.plan.tools;
       commitElement(makeElement("polygon", layer, d, { role: "building", height: t.height, roof: t.roof, stroke: "#4a3b33", width: 0.35, fill: null }));
+    } else if (P.tool === "road" && d.length >= 2) {
+      const t = P.plan.tools;
+      commitElement(makeElement("road", layer, d, { rw: t.roadWidth, material: t.roadSurface, centre: t.roadCentre, stroke: "#6b6f76", width: 0.25, fill: null }));
     } else if (P.tool === "treerow" && d.length >= 1) {
       const t = P.plan.tools;
       const spots = (d.length === 1 ? d : alongPath(d, t.spacing)).slice(0, 2000);
@@ -416,16 +585,27 @@ export function PlanEditor(props: PlanEditorProps) {
       const t = P.plan.tools;
       commitElement(makeElement("tree", layer, [p], { r: t.treeR, tree: t.tree, stroke: null, fill: null }));
       S.draft = [];
+    } else if (P.tool === "symbol") {
+      commitElement(makeElement("symbol", layer, [p], { symbol: P.plan.tools.symbol, size: 1, angle: 0, stroke: null, fill: null, width: 0 }));
+      S.draft = [];
+    } else if (P.tool === "dim") {
+      if (!d.length) S.draft = [p];
+      else if (d.length === 1) { if (Math.hypot(p[0] - d[0][0], p[1] - d[0][1]) > 1e-4) S.draft = [d[0], p]; }
+      else {
+        const draft = dimDraft(d, p, dimSize(view.current!.s));
+        if (draft) commitElement(makeElement("dim", layer, [d[0], d[1]], { offset: r3(draft.offset ?? 0), size: r3(draft.size ?? 0.5), stroke: layer.color, width: 0.18, fill: null }));
+        S.draft = [];
+      }
     } else if (P.tool === "parking") {
       if (!d.length) S.draft = [p];
       else {
         const t = P.plan.tools;
-        if (Math.hypot(p[0] - d[0][0], p[1] - d[0][1]) >= t.bay) commitElement(makeElement("parking", layer, [d[0], p], { depth: t.depth, bay: t.bay, side: S.shift ? -1 : 1, stroke: "#6b6f76", width: 0.25, fill: null }));
+        if (Math.hypot(p[0] - d[0][0], p[1] - d[0][1]) >= t.bay) commitElement(makeElement("parking", layer, [d[0], p], { depth: t.depth, bay: t.bay, side: S.shift ? -1 : 1, parkAngle: t.parkAngle, accessible: t.accessible || undefined, stroke: "#6b6f76", width: 0.25, fill: null }));
         S.draft = [];
       }
     } else if (PATH_TOOLS.includes(P.tool)) {
-      const need = P.tool === "polyline" || P.tool === "treerow" ? 2 : 3;
-      if (d.length >= need && P.tool !== "treerow" && Math.hypot(p[0] - d[0][0], p[1] - d[0][1]) <= tolM()) { finish(true); return; }
+      const need = P.tool === "polyline" || P.tool === "treerow" || P.tool === "road" ? 2 : 3;
+      if (d.length >= need && P.tool !== "treerow" && P.tool !== "road" && Math.hypot(p[0] - d[0][0], p[1] - d[0][1]) <= tolM()) { finish(true); return; }
       const last = d[d.length - 1];
       if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 1e-4) S.draft = [...d, p];
     } else if (P.tool === "rect") {
@@ -453,7 +633,12 @@ export function PlanEditor(props: PlanEditorProps) {
     if (!txt || !last) return;
     const nums = txt.split(/[,;\s]+/).map(Number);
     const cur = S.cursor ?? [last[0] + 1, last[1]];
-    if (P.tool === "rect" && nums.length === 2 && nums.every(Number.isFinite)) {
+    if (P.tool === "dim" && d.length === 2 && nums.length === 1 && Number.isFinite(nums[0])) {
+      // a typed stand-off, on the side the cursor is
+      const sgn = Math.sign(sideDist(d[0], d[1], cur)) || 1;
+      const L = Math.hypot(d[1][0] - d[0][0], d[1][1] - d[0][1]) || 1, n: XY = [-(d[1][1] - d[0][1]) / L, (d[1][0] - d[0][0]) / L];
+      place([d[0][0] + n[0] * nums[0] * sgn, d[0][1] + n[1] * nums[0] * sgn]);
+    } else if (P.tool === "rect" && nums.length === 2 && nums.every(Number.isFinite)) {
       const sxn = Math.sign(cur[0] - last[0]) || 1, syn = Math.sign(cur[1] - last[1]) || 1;
       place([last[0] + Math.abs(nums[0]) * sxn, last[1] + Math.abs(nums[1]) * syn]);
     } else if (P.tool === "circle" && nums.length === 1 && nums[0] > 0) {
@@ -466,12 +651,25 @@ export function PlanEditor(props: PlanEditorProps) {
   }, [place]);
 
   const readout = (p: XY | null): string => {
-    const P = live.current, d = st.current.draft;
+    const P = live.current, S = st.current, d = S.draft;
+    if (P.tool === "measure") return measureText(S.measDone || !p ? S.meas : [...S.meas, p], S.measDone);
+    if (P.tool === "calibrate") {
+      if (!S.cal.length) return P.selection.length ? "Click the first of two points whose real distance you know" : "Select the drawing to calibrate, or click it";
+      const q = S.cal[1] ?? p;
+      return q ? `Measured ${fmt(Math.hypot(q[0] - S.cal[0][0], q[1] - S.cal[0][1]))} m${S.cal.length === 2 ? " · type the real distance in metres and press Enter" : ""}` : "";
+    }
+    if (P.tool === "align") {
+      if (!P.selection.length) return "Select what to align, or click it";
+      const n = S.ali.length;
+      return n % 2 === 0 ? `${n / 2 ? `${n / 2} pair${n > 2 ? "s" : ""} · Enter to apply · ` : ""}click point ${n / 2 + 1} on the selection` : `now click where point ${(n + 1) / 2} belongs`;
+    }
     if (!p || !d.length || !DRAW_TOOLS.includes(P.tool)) return "";
     const a = d[d.length - 1];
     if (P.tool === "rect") return `${fmt(Math.abs(p[0] - d[0][0]))} × ${fmt(Math.abs(p[1] - d[0][1]))} m`;
     if (P.tool === "parking") { const L = Math.hypot(p[0] - d[0][0], p[1] - d[0][1]); return `${fmt(L)} m · ${Math.floor(L / P.plan.tools.bay + 1e-6)} bays`; }
     if (P.tool === "treerow") return `${alongPath([...d, p], P.plan.tools.spacing).length} trees`;
+    if (P.tool === "dim") return d.length === 1 ? `${fmt(Math.hypot(p[0] - d[0][0], p[1] - d[0][1]))} m · click the second point` : `${fmt(Math.hypot(d[1][0] - d[0][0], d[1][1] - d[0][1]))} m · stands off ${fmt(Math.abs(sideDist(d[0], d[1], p)))} m · click or type the offset`;
+    if (P.tool === "road") { let L = 0; const q = [...d, p]; for (let i = 1; i < q.length; i++) L += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); return `${fmt(L)} m of road · ${fmt(P.plan.tools.roadWidth)} m wide`; }
     if (P.tool === "circle") return `radius ${fmt(Math.hypot(p[0] - d[0][0], p[1] - d[0][1]))} m`;
     const L = Math.hypot(p[0] - a[0], p[1] - a[1]);
     const ang = ((Math.atan2(p[1] - a[1], p[0] - a[0]) * 180) / Math.PI + 360) % 360;
@@ -500,10 +698,10 @@ export function PlanEditor(props: PlanEditorProps) {
         const layer = e && P.plan.layers.find((l) => l.id === e.layer);
         if (e && layer && !layer.locked) {
           const tol = tolM();
-          const handles: XY[] = e.kind === "circle" || e.kind === "tree" ? [e.pts[0], [e.pts[0][0] + (e.r ?? 0), e.pts[0][1]]] : e.kind === "text" ? [] : e.pts;
+          const handles = handlesOf(e);
           const i = handles.findIndex((h) => Math.hypot(h[0] - w[0], h[1] - w[1]) <= tol);
           if (i >= 0) { S.drag = { kind: "vertex", id: e.id, i, orig: e, moved: false }; c.setPointerCapture(ev.pointerId); return; }
-          if (e.kind === "polyline" || e.kind === "polygon" || e.kind === "line") {
+          if (e.kind === "polyline" || e.kind === "polygon" || e.kind === "line" || e.kind === "road") {
             const segs = segments(e);
             const k = segs.findIndex(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - w[0], (a[1] + b[1]) / 2 - w[1]) <= tol);
             if (k >= 0) {
@@ -520,8 +718,10 @@ export function PlanEditor(props: PlanEditorProps) {
       const hit = pick(w);
       if (hit) {
         let ids = P.selection;
-        if (ev.shiftKey) { ids = sel.has(hit.id) ? P.selection.filter((i) => i !== hit.id) : [...P.selection, hit.id]; P.setSelection(ids); if (sel.has(hit.id)) return; }
-        else if (!sel.has(hit.id)) { ids = [hit.id]; P.setSelection(ids); }
+        // a group is picked as a whole
+        const members = withGroups(P.plan, [hit.id]);
+        if (ev.shiftKey) { const drop = new Set(members); ids = sel.has(hit.id) ? P.selection.filter((i) => !drop.has(i)) : [...new Set([...P.selection, ...members])]; P.setSelection(ids); if (sel.has(hit.id)) return; }
+        else if (!sel.has(hit.id)) { ids = members; P.setSelection(ids); }
         const moving = new Set(ids);
         const start = snapAt(w, moving)?.p ?? w;
         S.drag = { kind: "move", start, orig: P.plan.elements.filter((e) => moving.has(e.id)), moved: false };
@@ -550,6 +750,27 @@ export function PlanEditor(props: PlanEditorProps) {
       S.drag = { kind: "erase", a: [x, y], b: [x, y] };
       c.setPointerCapture(ev.pointerId);
       return;
+    }
+    if (P.tool === "measure") {
+      const at = S.snap?.p ?? w;
+      if (S.measDone) { S.meas = []; S.measDone = false; }
+      S.meas = [...S.meas, at];
+      setHud((h) => ({ ...h, readout: readout(at) }));
+      redraw(); return;
+    }
+    if (REF_TOOLS.includes(P.tool)) {
+      const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+      if (!P.plan.elements.some((e) => P.selection.includes(e.id) && usable.has(e.layer))) {
+        const hit = pick(w);
+        if (hit) P.setSelection([hit.id]);
+        setHud((h) => ({ ...h, readout: hit ? (P.tool === "calibrate" ? "Now click the first of two points whose real distance you know" : "Now click point 1 on the selection") : "Click the drawing first" }));
+        redraw(); return;
+      }
+      const at = S.snap?.p ?? w;
+      if (P.tool === "calibrate") { if (S.cal.length < 2) S.cal = [...S.cal, at]; }
+      else S.ali = [...S.ali, at];
+      setHud((h) => ({ ...h, readout: readout(at) }));
+      redraw(); return;
     }
     if (P.tool === "text") {
       // a text about 13 px tall at this zoom, in a round size
@@ -600,6 +821,14 @@ export function PlanEditor(props: PlanEditorProps) {
       if (ev.shiftKey && e.kind !== "circle" && e.kind !== "tree" && e.pts.length > 1) { const prev = e.pts[(d.i - 1 + e.pts.length) % e.pts.length]; to = constrain(prev, to); }
       let next: PlanElement;
       if (e.kind === "circle" || e.kind === "tree") next = d.i === 0 ? { ...e, pts: [roundPt(to)] } : { ...e, r: r3(Math.hypot(to[0] - e.pts[0][0], to[1] - e.pts[0][1])) };
+      else if (e.kind === "dim" && d.i === 2) next = { ...e, offset: r3(sideDist(e.pts[0], e.pts[1], to)) };
+      else if (e.kind === "image") {
+        // a picture keeps its proportions: the opposite corner holds still and the size follows the diagonal
+        const o = e.pts[(d.i + 2) % 4], c0 = e.pts[d.i];
+        const dx = c0[0] - o[0], dy = c0[1] - o[1], L2 = dx * dx + dy * dy;
+        const k = Math.max(0.01, ((to[0] - o[0]) * dx + (to[1] - o[1]) * dy) / (L2 || 1));
+        next = { ...transformElement(e, { a: k, b: 0, tx: o[0] - k * o[0], ty: o[1] - k * o[1] }), calibrated: false };
+      }
       else if (e.kind === "rect" && e.pts.length === 4) {
         // a rectangle stays a rectangle: the opposite corner holds still
         const i = d.i, o = e.pts[(i + 2) % 4];
@@ -613,7 +842,8 @@ export function PlanEditor(props: PlanEditorProps) {
       d.moved = true;
       S.overrides.set(d.id, next); S.snap = sn; S.cursor = to;
       const from = (e.kind === "circle" || e.kind === "tree") && d.i === 1 ? null : e.pts[Math.min(d.i, e.pts.length - 1)];
-      setHud((h) => ({ ...h, cursor: to, readout: from ? `corner moved ${fmt(Math.hypot(to[0] - from[0], to[1] - from[1]))} m` : `radius ${fmt(next.r ?? 0)} m` }));
+      const imgW = e.kind === "image" ? Math.hypot(next.pts[1][0] - next.pts[0][0], next.pts[1][1] - next.pts[0][1]) : 0;
+      setHud((h) => ({ ...h, cursor: to, readout: e.kind === "image" ? `width ${fmt(imgW)} m (not calibrated)` : e.kind === "dim" ? `${fmt(Math.hypot(next.pts[1][0] - next.pts[0][0], next.pts[1][1] - next.pts[0][1]))} m` : from ? `corner moved ${fmt(Math.hypot(to[0] - from[0], to[1] - from[1]))} m` : `radius ${fmt(next.r ?? 0)} m` }));
       redraw(); return;
     }
     if (P.tool === "rotate" && S.rot) {
@@ -677,7 +907,7 @@ export function PlanEditor(props: PlanEditorProps) {
       const box: Box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
       const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
       const tiny = Math.abs(d.b[0] - d.a[0]) < 3 && Math.abs(d.b[1] - d.a[1]) < 3;
-      const found = tiny ? [] : P.plan.elements.filter((e) => usable.has(e.layer) && inBox(e, box, crossing)).map((e) => e.id);
+      const found = tiny ? [] : withGroups(P.plan, P.plan.elements.filter((e) => usable.has(e.layer) && inBox(e, box, crossing)).map((e) => e.id));
       P.setSelection(d.add ? [...new Set([...P.selection, ...found])] : found);
       redraw(); return;
     }
@@ -740,7 +970,8 @@ export function PlanEditor(props: PlanEditorProps) {
       const P = live.current, S = st.current;
       const mod = e.ctrlKey || e.metaKey;
       const rotating = P.tool === "rotate" && !!S.rot;
-      const drawing = (S.draft.length > 0 && DRAW_TOOLS.includes(P.tool)) || rotating;
+      const calibrating = P.tool === "calibrate" && S.cal.length === 2;
+      const drawing = (S.draft.length > 0 && DRAW_TOOLS.includes(P.tool)) || rotating || calibrating;
       // letters by the physical key, so the shortcuts work in any keyboard layout (Georgian too)
       const letter = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
       if (e.key === " " && !S.space) { S.space = true; if (cv.current) cv.current.style.cursor = "grab"; e.preventDefault(); return; }
@@ -749,6 +980,13 @@ export function PlanEditor(props: PlanEditorProps) {
       if (mod && letter === "c") { if (P.selection.length) { e.preventDefault(); P.actions.copy(); } return; }
       if (mod && letter === "v") { e.preventDefault(); P.actions.paste(); return; }
       if (mod && letter === "d") { e.preventDefault(); P.actions.duplicate(); return; }
+      if (mod && letter === "x") { if (P.selection.length) { e.preventDefault(); P.actions.copy(); P.actions.remove(); } return; }
+      if (mod && letter === "g") {
+        e.preventDefault();
+        const next = e.shiftKey ? ungroupElements(P.plan, P.selection) : groupElements(P.plan, P.selection);
+        if (next) { P.onCommit(next); setHud((h) => ({ ...h, readout: e.shiftKey ? "Ungrouped" : `Grouped ${P.selection.length} elements` })); }
+        return;
+      }
       if (mod && letter === "a") { e.preventDefault(); P.actions.selectAll(); return; }
       if (mod) return;
       if (drawing && /^[0-9.,<\-]$/.test(e.key)) {
@@ -772,6 +1010,23 @@ export function PlanEditor(props: PlanEditorProps) {
         finishRotate(true); redraw(); return;
       }
       if (rotating && e.key === "Escape") { finishRotate(false); redraw(); return; }
+      if (P.tool === "calibrate" && (e.key === "Enter" || e.key === "Escape")) {
+        e.preventDefault();
+        if (e.key === "Enter" && calibrating) applyCalibration(Number(S.typed.replace(",", ".")));
+        else { S.cal = []; S.typed = ""; setHud((h) => ({ ...h, typed: "", readout: "" })); }
+        redraw(); return;
+      }
+      if (P.tool === "align" && (e.key === "Enter" || e.key === "Escape")) {
+        e.preventDefault();
+        if (e.key === "Enter") applyAlign(); else { S.ali = []; setHud((h) => ({ ...h, readout: "" })); }
+        redraw(); return;
+      }
+      if (P.tool === "measure" && (e.key === "Enter" || e.key === "Escape")) {
+        e.preventDefault();
+        if (e.key === "Enter" && S.meas.length) { S.measDone = true; setHud((h) => ({ ...h, readout: measureText(S.meas, true) })); }
+        else if (e.key === "Escape") { S.meas = []; S.measDone = false; setHud((h) => ({ ...h, readout: "" })); }
+        redraw(); return;
+      }
       // while turning, nothing else (delete, nudge) may change the shapes underneath
       if (rotating) return;
       if (e.key === "Enter") { e.preventDefault(); if (S.typed) applyTyped(); else if (drawing) finish(); return; }
@@ -801,7 +1056,31 @@ export function PlanEditor(props: PlanEditorProps) {
   }, [applyTyped, finish, redraw]);
 
   // switching tools drops a half-drawn shape
-  useEffect(() => { const S = st.current; S.draft = []; S.typed = ""; if (S.rot) { S.rot = null; S.overrides.clear(); } redraw(); }, [props.tool, redraw]);
+  useEffect(() => {
+    const S = st.current;
+    S.draft = []; S.typed = ""; S.cal = []; S.ali = []; S.meas = []; S.measDone = false;
+    if (S.rot) { S.rot = null; S.overrides.clear(); }
+    redraw();
+  }, [props.tool, redraw]);
+
+  // frame what was just imported
+  const focusN = props.focus?.n;
+  useEffect(() => {
+    const f = live.current.focus;
+    if (!focusN || !f) return;
+    fitTo(f.box); redraw();
+  }, [focusN, fitTo, redraw]);
+
+  // full screen for the whole editor
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === box.current);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void box.current?.requestFullscreen?.().catch(() => {});
+  };
 
   const saveText = () => {
     if (!textEdit) return;
@@ -833,11 +1112,17 @@ export function PlanEditor(props: PlanEditorProps) {
     { t: "tree", icon: <TreeDeciduous className="size-4" />, label: "Tree", key: "E" },
     { t: "treerow", icon: <Trees className="size-4" />, label: "Row of trees", key: "W" },
     { t: "parking", icon: <SquareParking className="size-4" />, label: "Parking row", key: "K" },
+    { t: "road", icon: <Route className="size-4" />, label: "Road or path with a width", key: "A" },
+    { t: "symbol", icon: <Armchair className="size-4" />, label: "Site furniture and plants", key: "Y" },
+    { t: "dim", icon: <MoveHorizontal className="size-4" />, label: "Dimension", key: "D" },
     { t: "rotate", icon: <RotateCw className="size-4" />, label: "Rotate", key: "O" },
     { t: "erase", icon: <Eraser className="size-4" />, label: "Clear the surroundings", key: "X" },
+    { t: "measure", icon: <Ruler className="size-4" />, label: "Measure distance and area", key: "M" },
+    { t: "calibrate", icon: <Scan className="size-4" />, label: "Calibrate the scale (two points and a real distance)", key: "" },
+    { t: "align", icon: <Move3d className="size-4" />, label: "Align (move, turn and scale onto points)", key: "" },
   ];
   const snap = P.plan.snap;
-  const toggle = (k: "point" | "mid" | "edge" | "grid") => P.onPrefs({ snap: { ...snap, [k]: !snap[k] } });
+  const toggle = (k: "point" | "mid" | "edge" | "grid" | "inter" | "perp") => P.onPrefs({ snap: { ...snap, [k]: !snap[k] } });
   const hint = P.tool === "select" ? "Click to select · drag to move · drag on empty space to select an area · Shift adds"
     : P.tool === "hand" ? "Drag to pan · wheel to zoom"
     : P.tool === "text" ? "Click where the text goes"
@@ -846,21 +1131,41 @@ export function PlanEditor(props: PlanEditorProps) {
     : P.tool === "circle" ? "Click the centre, then the edge · type a radius"
     : P.tool === "tree" ? "Click to plant a tree · set its kind and size above"
     : P.tool === "treerow" ? "Click along the row · Enter or double-click to plant · trees every set spacing"
-    : P.tool === "parking" ? "Click the start and end of the kerb · Shift puts the bays on the other side"
+    : P.tool === "parking" ? "Click the start and end of the kerb · Shift puts the bays on the other side · angle and accessible bays above"
+    : P.tool === "road" ? "Click along the centre line · Enter or double-click to finish · width and surface above"
+    : P.tool === "symbol" ? "Click to place · choose the symbol above · rotate and scale it afterwards"
+    : P.tool === "dim" ? "Click two points, then where the dimension line goes (or type how far off it stands)"
     : P.tool === "building" ? "Click the corners of the building · Enter to finish · height and roof above"
     : P.tool === "erase" ? "Drag over the surroundings to clear them · click a tree to remove just that one"
     : P.tool === "rotate" ? "Select, click the base point, turn with the mouse (Shift: 15° steps) or type an angle, click or Enter to finish"
+    : P.tool === "measure" ? "Click points to measure · Enter closes the area · Esc clears · nothing is drawn"
+    : P.tool === "calibrate" ? "Select the drawing, click two points whose real distance you know, type it in metres, Enter"
+    : P.tool === "align" ? "Select the drawing, then click a point on it and where it belongs; two pairs or more, Enter to apply"
     : "Click the corners · Enter or double-click to finish · type a length, length<angle or dx,dy";
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-white text-fg" data-testid="plan-editor">
+    <div ref={box} className="absolute inset-0 flex flex-col bg-white text-fg" data-testid="plan-editor">
       <div className="flex shrink-0 items-center gap-1 border-b border-border bg-surface px-2 py-1.5">
+        {P.onSave && (
+          <button type="button" onClick={P.onSave} title="Save (Ctrl+S)" data-testid="plan-save"
+            className={cn("mr-1 inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium",
+              P.saveState === "failed" ? "border-danger/40 text-danger" : P.saveState === "unsaved" ? "border-accent/40 text-fg" : "border-border text-muted")}>
+            <Save className="size-3.5" />
+            {P.saveState === "saving" ? "Saving…" : P.saveState === "failed" ? "Save failed" : P.saveState === "unsaved" ? "Unsaved changes" : P.saveState === "local" ? "Kept in this browser" : "Saved"}
+          </button>
+        )}
+        {P.onImport && <IconButton label="Import images, PDF or DXF" onClick={() => fileInput.current?.click()}><Upload className="size-4" /></IconButton>}
+        <input ref={fileInput} type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.tif,.tiff,.svg,.pdf,.dxf,.dwg" data-testid="plan-import-input"
+          onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) importFiles(fs); }} />
+        <span className="mx-1 h-5 w-px bg-border" />
         <IconButton label="Undo (Ctrl+Z)" onClick={P.onUndo} disabled={!P.canUndo}><Undo2 className="size-4" /></IconButton>
         <IconButton label="Redo (Ctrl+Shift+Z)" onClick={P.onRedo} disabled={!P.canRedo}><Redo2 className="size-4" /></IconButton>
         <span className="mx-1 h-5 w-px bg-border" />
         <IconButton label="Zoom in" onClick={() => zoomBy(1.4)}><ZoomIn className="size-4" /></IconButton>
         <IconButton label="Zoom out" onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="size-4" /></IconButton>
         <IconButton label="Fit the drawing (F)" onClick={fitAll}><Scan className="size-4" /></IconButton>
+        <IconButton label="Zoom to the selection" onClick={zoomToSelection} disabled={!P.selection.length}><ScanSearch className="size-4" /></IconButton>
+        <IconButton label={full ? "Leave full screen" : "Full screen"} onClick={toggleFull}>{full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</IconButton>
         <span className="mx-1 h-5 w-px bg-border" />
         <div role="radiogroup" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5 text-[11px]">
           {(["drawing", "presentation"] as const).map((m) => (
@@ -873,7 +1178,15 @@ export function PlanEditor(props: PlanEditorProps) {
         <ToolOptions plan={P.plan} tool={P.tool} onPrefs={P.onPrefs} />
         <p className="ml-2 hidden min-w-0 flex-1 truncate text-[11px] text-muted xl:block">{hint}</p>
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1"
+        onDragOver={(e) => { if (P.onImport && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setDropping(true); } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
+        onDrop={(e) => { if (!P.onImport) return; e.preventDefault(); setDropping(false); const fs = [...e.dataTransfer.files]; if (fs.length) importFiles(fs); }}>
+        {dropping && (
+          <div className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-accent/5 text-sm font-medium text-accent">
+            Drop images, PDF or DXF files to place them in the plan
+          </div>
+        )}
         <div className="absolute left-2 top-2 z-10 flex flex-col gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-soft" role="toolbar" aria-label="Drawing tools">
           {tools.map((b) => (
             <button key={b.t} type="button" aria-label={b.label} aria-pressed={P.tool === b.t} title={`${b.label} (${b.key})`} onClick={() => P.setTool(b.t)}
@@ -897,14 +1210,18 @@ export function PlanEditor(props: PlanEditorProps) {
           <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-fg px-3 py-1 font-mono text-sm text-bg shadow-float" data-testid="plan-typed">{hud.typed}<span className="opacity-60"> ↵</span></div>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-surface px-3 py-1.5 text-[11px]">
+      {/* one line, scrolling sideways when narrow: a wrapping bar would resize the canvas and shift the drawing */}
+      <div className="flex shrink-0 flex-nowrap items-center gap-x-3 overflow-x-auto whitespace-nowrap border-t border-border bg-surface px-3 py-1.5 text-[11px] [scrollbar-width:none]">
         <span className="font-mono tabular-nums text-muted" data-testid="plan-cursor">{hud.cursor ? `E ${fmt(hud.cursor[0])}  N ${fmt(hud.cursor[1])} m` : "—"}</span>
         {hud.readout && <span className="font-mono tabular-nums text-fg" data-testid="plan-readout">{hud.readout}</span>}
+        <span className="text-muted" title="Screen scale (a screen pixel taken as 0.26 mm)" data-testid="plan-zoom">{zoomLabel}</span>
+        <span className="hidden text-muted lg:inline" title="New drawings go on this layer">Layer: <span className="text-fg">{P.plan.layers.find((l) => l.id === P.plan.active)?.name ?? "—"}</span></span>
+        {P.selection.length > 0 && <span className="text-muted" data-testid="plan-selection-count">{P.selection.length} selected</span>}
         <span className="ml-auto flex items-center gap-1 text-muted"><Magnet className="size-3.5" /> Snap</span>
-        {(["point", "mid", "edge", "grid"] as const).map((k) => (
+        {(["point", "mid", "inter", "perp", "edge", "grid"] as const).map((k) => (
           <button key={k} type="button" aria-pressed={snap[k]} onClick={() => toggle(k)}
             className={cn("rounded-full border px-2 py-0.5", snap[k] ? "border-accent bg-accent/10 text-fg" : "border-border text-muted hover:text-fg")}>
-            {k === "point" ? "Corners" : k === "mid" ? "Midpoints" : k === "edge" ? "Edges" : "Grid"}
+            {k === "point" ? "Corners" : k === "mid" ? "Midpoints" : k === "inter" ? "Intersections" : k === "perp" ? "Perpendicular" : k === "edge" ? "Edges" : "Grid"}
           </button>
         ))}
         {snap.grid && (
@@ -956,7 +1273,48 @@ function ToolOptions({ plan, tool, onPrefs }: { plan: Plan; tool: PlanTool; onPr
       </div>
     );
   }
-  if (tool === "parking") return <div className="ml-2 flex items-center gap-2" data-testid="tool-options">{num("Bay", t.bay, 1.5, 10, (v) => set({ bay: v }))}{num("Depth", t.depth, 2, 20, (v) => set({ depth: v }))}</div>;
+  if (tool === "align") {
+    return (
+      <label className="ml-2 flex items-center gap-1.5 text-[11px] text-muted" data-testid="tool-options">
+        <input type="checkbox" checked={t.alignScale} onChange={(e) => set({ alignScale: e.target.checked })} />
+        Scale too (off: only move and turn)
+      </label>
+    );
+  }
+  if (tool === "parking") {
+    return (
+      <div className="ml-2 flex items-center gap-2" data-testid="tool-options">
+        <select aria-label="Bay angle" value={t.parkAngle} onChange={(e) => set({ parkAngle: Number(e.target.value) as ParkAngle })} className="h-6 rounded border border-border bg-surface px-1 text-[11px]">
+          {PARK_ANGLES.map((a) => <option key={a} value={a}>{a ? `${a}°` : "Parallel"}</option>)}
+        </select>
+        {num("Bay", t.bay, 1.5, 10, (v) => set({ bay: v }))}
+        {num(t.parkAngle === 0 ? "Length" : "Depth", t.depth, 2, 20, (v) => set({ depth: v }))}
+        {num("Accessible", t.accessible, 0, 20, (v) => set({ accessible: Math.round(v) }), "")}
+      </div>
+    );
+  }
+  if (tool === "road") {
+    return (
+      <div className="ml-2 flex items-center gap-2" data-testid="tool-options">
+        {num("Width", t.roadWidth, 0.5, 60, (v) => set({ roadWidth: v }))}
+        <select aria-label="Road surface" value={t.roadSurface} onChange={(e) => set({ roadSurface: e.target.value as Plan["tools"]["roadSurface"] })} className="h-6 rounded border border-border bg-surface px-1 text-[11px]">
+          <option value="asphalt">Asphalt</option>
+          <option value="paving">Paving</option>
+          <option value="gravel">Gravel</option>
+        </select>
+        <label className="flex items-center gap-1 text-[11px] text-muted"><input type="checkbox" checked={t.roadCentre} onChange={(e) => set({ roadCentre: e.target.checked })} /> Centre line</label>
+      </div>
+    );
+  }
+  if (tool === "symbol") {
+    return (
+      <div className="ml-2 flex items-center gap-2" data-testid="tool-options">
+        <select aria-label="Symbol" value={t.symbol} onChange={(e) => set({ symbol: e.target.value as SymbolKind })} className="h-6 rounded border border-border bg-surface px-1 text-[11px]">
+          {SYMBOLS.map((k) => <option key={k} value={k}>{SYMBOL_NAME[k]}</option>)}
+        </select>
+      </div>
+    );
+  }
   if (tool === "building") {
     return (
       <div className="ml-2 flex items-center gap-2" data-testid="tool-options">

@@ -168,7 +168,7 @@ describe("coordinate systems", () => {
     const corner = new Projector(AREA).cornersLngLat()[0];
     expect(sw([0, 0])[0]).toBeCloseTo(corner[0], 9);
     expect(converter({ kind: "local-center" }, "m", null)).toMatch(/Choose an area/);
-    expect(converter({ kind: "epsg", code: 2039 }, "m", null)).toMatch(/not supported/);
+    expect(converter({ kind: "epsg", code: 2039 }, "m", null)).toMatch(/not in the built-in list/);
   });
 
   it("refuses a system that puts the drawing off the globe, and frames an area around it", () => {

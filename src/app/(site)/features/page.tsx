@@ -15,7 +15,7 @@ const GROUPS: { id: string; title: string; intro: string; items: [string, string
     id: "site", title: "Site and terrain", intro: "Pick any place on Earth and get its ground and surroundings in seconds.",
     items: [
       ["Area", "Search a place, paste coordinates or draw a rectangle up to 150 km², with exact width, height and centre."],
-      ["Terrain and contours", "Elevation from Terrain Tiles on AWS; contours from 0.25 m to 100 m with index lines, labels and smoothing. About 30 m resolution in most of the world, finer where national data exists."],
+      ["Terrain and contours", "Elevation from Mapterhorn (Copernicus GLO-30 and national models); contours from 0.25 m to 100 m with index lines, labels and smoothing. About 30 m resolution in most of the world, down to about 1 m where national data exists."],
       ["Context from OpenStreetMap", "Buildings with heights, roads by class, paths, railways, water, vegetation and trees, kept for 7 days and refreshed on request."],
       ["Trees everywhere", "Tree cover from ESA WorldCover 10 m plus OpenStreetMap woods and parks, kept clear of buildings and roads."],
       ["3D", "Terrain with adjustable exaggeration, bridges as decks on columns, flat water, map, satellite or plain basemaps."],
@@ -27,7 +27,7 @@ const GROUPS: { id: string; title: string; intro: string; items: [string, string
       ["Sections", "Up to 12 sections with buildings cut on the line and trees and buildings in elevation behind, exported to DXF, PDF, SVG and CSV."],
       ["Sun and shadow", "A solid site model lit by the real sun for any date and time, with the sun path; insolation sheets for the solstices and equinoxes."],
       ["Wind", "Wind roses from five years of hourly ERA5 data (Open-Meteo), for the whole year or one season."],
-      ["Site analysis diagrams", "Figure-ground, streets and green space, building heights, use and age, land use, walking distance, modelled road noise, shadows, elevation, slope and aspect, and a 3D sketch."],
+      ["Site analysis diagrams", "Figure-ground, streets and green space, building heights, use and age, land use, walking distance, modelled road noise, shadows, hours of direct sun, elevation, slope and aspect, and a 3D sketch."],
       ["Parcel rules", "Area, sides and angles of a plot, setbacks per side, buildable area, and coverage, floor area ratio and height limits with local names (K-1/K-2 in Georgia, FAR in the US, GRZ/GFZ in Germany)."],
     ],
   },

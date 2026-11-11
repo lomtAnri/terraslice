@@ -8,13 +8,14 @@ type Resp<T extends EngineRequest["type"]> = Extract<EngineResponse, { type: T }
 export class Engine {
   private worker: Worker;
   private seq = 0;
-  private pending = new Map<number, { resolve: (r: EngineResponse) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { resolve: (r: EngineResponse) => void; reject: (e: Error) => void; progress?: (f: number) => void }>();
 
   constructor() {
     this.worker = new Worker(new URL("../../workers/engine.worker.ts", import.meta.url), { type: "module", name: "terraslice-engine" });
     this.worker.onmessage = (ev: MessageEvent<EngineReply>) => {
       const p = this.pending.get(ev.data.id);
       if (!p) return;
+      if ("progress" in ev.data) { p.progress?.(ev.data.progress); return; }
       this.pending.delete(ev.data.id);
       if (ev.data.ok) p.resolve(ev.data.res);
       else p.reject(new Error(ev.data.error));
@@ -25,10 +26,11 @@ export class Engine {
     };
   }
 
-  call<T extends EngineRequest["type"]>(req: Extract<EngineRequest, { type: T }>): Promise<Resp<T>> {
+  /** Send a request; `progress` hears how far a long one has got (0–1). */
+  call<T extends EngineRequest["type"]>(req: Extract<EngineRequest, { type: T }>, progress?: (f: number) => void): Promise<Resp<T>> {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (r: EngineResponse) => void, reject });
+      this.pending.set(id, { resolve: resolve as (r: EngineResponse) => void, reject, progress });
       this.worker.postMessage({ id, req } satisfies EngineEnvelope);
     });
   }

@@ -1,5 +1,6 @@
 import { unzipSync } from "fflate";
 import proj4 from "proj4";
+import { epsgInfo } from "./epsg";
 import type { XY } from "../geo/types";
 import { ImportError, type ImportCrs, type ParsedFile, type SrcFeature, type SrcGeometry } from "./types";
 
@@ -168,6 +169,10 @@ export function crsFromPrj(wkt: string): { crs?: ImportCrs; warning?: string } {
   if (/^(GEOGCS|GEOGCRS|GEODCRS)\[/i.test(s) && wgs) return { crs: { kind: "wgs84" } };
   const utm = /UTM[ _]zone[ _](\d{1,2})([NS])/i.exec(name);
   if (utm && wgs && /^PROJCS/i.test(s)) return { crs: { kind: "utm", zone: Number(utm[1]), south: utm[2].toUpperCase() === "S" } };
+  // an EPSG code for the whole system (the last AUTHORITY or ID) in the built-in list: its definition carries the datum shift, which ESRI .prj files often leave out
+  const ids = [...s.matchAll(/(?:AUTHORITY|ID)\["EPSG",\s*"?(\d{4,5})"?\]/gi)];
+  const code = ids.length ? Number(ids[ids.length - 1][1]) : 0;
+  if (code && epsgInfo(code)) return { crs: code === 4326 ? { kind: "wgs84" } : { kind: "epsg", code } };
   try {
     proj4(s, "+proj=longlat +datum=WGS84 +no_defs");
     return { crs: { kind: "proj4", def: s, ...(name ? { name: name.replace(/_/g, " ") } : {}) } };

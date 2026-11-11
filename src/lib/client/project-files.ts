@@ -85,3 +85,30 @@ export async function takeDraftFiles(): Promise<DraftFiles | null> {
     return files ?? null;
   } catch { return null; }
 }
+
+// --- unsaved work kept in this browser (projects not saved to an account yet) ---------------------
+
+const RECOVERY = "recovery", RECOVERY_FILES = "recovery-files";
+
+export interface Recovery<T> { at: number; draft: T }
+
+/** Keep the current unsaved work; `files` only when the set of files changed (they can be large). */
+export async function putRecovery<T>(draft: T, files?: DraftFiles): Promise<void> {
+  try {
+    await run("readwrite", (s) => s.put({ at: Date.now(), draft } satisfies Recovery<T>, RECOVERY));
+    if (files) await run("readwrite", (s) => s.put(files, RECOVERY_FILES));
+  } catch { /* storage may be blocked or full */ }
+}
+
+export async function getRecovery<T>(): Promise<{ at: number; draft: T; files: DraftFiles } | null> {
+  try {
+    const r = await run<Recovery<T> | undefined>("readonly", (s) => s.get(RECOVERY) as IDBRequest<Recovery<T> | undefined>);
+    if (!r) return null;
+    const files = (await run<DraftFiles | undefined>("readonly", (s) => s.get(RECOVERY_FILES) as IDBRequest<DraftFiles | undefined>)) ?? {};
+    return { at: r.at, draft: r.draft, files };
+  } catch { return null; }
+}
+
+export async function clearRecovery(): Promise<void> {
+  try { await run("readwrite", (s) => s.delete(RECOVERY)); await run("readwrite", (s) => s.delete(RECOVERY_FILES)); } catch { /* ignore */ }
+}

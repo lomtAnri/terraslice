@@ -1,8 +1,10 @@
 /// <reference lib="webworker" />
-import { blitTerrariumTile, emptyGrid, fillGaps, gridRange, levelWater, pixelWindow, sampleLngLat, tilesForWindow, type DemGrid, type TileRef } from "../lib/geo/dem";
+import { blitTerrariumTile, emptyGrid, fillGaps, gridRange, levelWater, pixelWindow, sampleLngLat, tilesForWindow, type DemGrid } from "../lib/geo/dem";
+import { createDemSource } from "../lib/geo/dem-source";
 import { metresPerPixel, pickDemZoom } from "../lib/geo/mercator";
 import { Projector } from "../lib/geo/projection";
 import type { CoverGrid } from "../lib/geo/landcover";
+import { categoryOf, classKeys } from "../lib/geo/building-style";
 import { buildScene, ContourError, heightSampler, waterPolygons, type Scene } from "../lib/geo/scene";
 import { buildSketchGeometry, buildSunGeometry, renderDrape, renderSketchDrape } from "../lib/geo/sun-model";
 import { buildDiagram, siteFigures, type DPrim } from "../lib/geo/analysis";
@@ -30,50 +32,39 @@ let sceneKey = "";
 
 class UserError extends Error {}
 
-async function fetchTile(url: string, t: TileRef, attempt = 0): Promise<Uint8ClampedArray | null> {
-  const src = url.replace("{z}", String(t.z)).replace("{x}", String(t.x)).replace("{y}", String(t.y));
-  try {
-    const res = await fetch(src, { mode: "cors" });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const bmp = await createImageBitmap(await res.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    const canvas = new OffscreenCanvas(256, 256);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.drawImage(bmp, 0, 0, 256, 256);
-    bmp.close();
-    return ctx.getImageData(0, 0, 256, 256).data;
-  } catch (e) {
-    if (attempt < 2) { await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); return fetchTile(url, t, attempt + 1); }
-    throw e;
-  }
-}
-
-async function loadDem(req: Extract<EngineRequest, { type: "dem" }>): Promise<EngineResponse> {
+async function loadDem(req: Extract<EngineRequest, { type: "dem" }>, report: (f: number) => void = () => {}): Promise<EngineResponse> {
   const p = new Projector(req.area);
   const size = Math.max(req.area.width, req.area.height);
   const z = pickDemZoom(req.area.center[1], size * 1.1, 1400, 15, 8);
   const win = pixelWindow(p.cornersLngLat(), z, 24);
   const g = emptyGrid(z, win);
   const tiles = tilesForWindow(z, win);
-  let failed = 0, done = 0;
+  let failed = 0, done = 0, patched = 0, fallback = 0, coarse = 0;
+  const src = createDemSource(req.urls, { cacheSize: 160 });
   const queue = [...tiles];
   const worker = async () => {
     while (queue.length) {
       const t = queue.shift()!;
       try {
-        const rgba = await fetchTile(req.tileUrl, t);
-        if (rgba) blitTerrariumTile(g, t, rgba); else failed++;
+        const d = await src.tile(t.z, t.x, t.y);
+        if (d) {
+          if (d.patched) patched++;
+          if (d.source === "aws") fallback++;
+          coarse = Math.max(coarse, d.upsampled);
+          blitTerrariumTile(g, t, d.data);
+        } else failed++;
       } catch { failed++; }
       done++;
+      report(done / tiles.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(8, tiles.length) }, worker));
   if (failed > tiles.length * 0.3) throw new UserError("The elevation service did not respond. Check your connection and try again.");
-  fillGaps(g);
+  if (fillGaps(g) === g.data.length) throw new UserError("There is no elevation data for this area.");
   grid = g; levelled = null; proj = p; scene = null; sceneKey = ""; cover = null;
   const r = gridRange(g);
   void done;
-  return { type: "dem", info: { zoom: z, resolution: metresPerPixel(req.area.center[1], z), min: r.min, max: r.max, tiles: tiles.length, failedTiles: failed } };
+  return { type: "dem", info: { zoom: z, resolution: metresPerPixel(req.area.center[1], z), min: r.min, max: r.max, tiles: tiles.length, failedTiles: failed, patchedTiles: patched, fallbackTiles: fallback, source: fallback === tiles.length ? "aws" : fallback ? "mixed" : "mapterhorn", nativeZoom: z - coarse } };
 }
 
 function terrainGrid(): DemGrid {
@@ -96,7 +87,9 @@ function ensureScene(settings: Settings): Scene {
   return scene;
 }
 
-function preview(s: Scene, p: Projector): Preview {
+const ringsArea = (rings: XY[][]) => rings.reduce((t, r, k) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return t + (k ? -1 : 1) * Math.abs(a / 2); }, 0);
+
+function preview(s: Scene, p: Projector, levelHeight = 3): Preview {
   const ll = (pts: XY[]) => pts.map(([x, y]) => { const q = p.toLngLat(x, y); return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7] as [number, number]; });
   const ring = (r: XY[]) => { const c = ll(r); c.push(c[0]); return c; };
   const contours: PreviewFeature[] = s.contours.map((c) => {
@@ -105,8 +98,24 @@ function preview(s: Scene, p: Projector): Preview {
     return { type: "Feature", properties: { elev: c.elev, index: c.index }, geometry: { type: "LineString", coordinates: coords } };
   });
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const buildings: PreviewFeature[] = s.buildings.map((b) => ({ type: "Feature", properties: { height: r1(b.minHeight + b.height), name: b.name ?? "", tagged: b.tagged }, geometry: { type: "Polygon", coordinates: b.rings.map(ring) } }));
-  const solids: PreviewFeature[] = s.solids.map((b) => ({ type: "Feature", properties: { base: r1(b.minHeight), top: r1(b.minHeight + b.height), name: b.name ?? "" }, geometry: { type: "Polygon", coordinates: b.rings.map(ring) } }));
+  // what the map needs to colour, filter, select and describe a building
+  const footprint = new Map(s.buildings.map((b) => [b.id, Math.round(ringsArea(b.rings))]));
+  const outline = new Map(s.buildings.map((b) => [b.id, b]));
+  const facts = (b: Scene["buildings"][number]) => {
+    const o = (b.parent && outline.get(b.parent)) || b;
+    const top = b.minHeight + b.height, lh = o.levelHeight ?? levelHeight;
+    const floors = b.levels ?? Math.max(1, Math.round(b.height / lh));
+    const mapped = categoryOf(b.use ?? o.use, b.cls === "yes" && o !== b ? o.cls : b.cls);
+    const inferred = mapped === "none" && o.inferred ? o.inferred : null;
+    const cat = inferred ?? mapped;
+    const area = footprint.get(o.id) ?? Math.round(ringsArea(b.rings));
+    return {
+      id: o.id, cls: o.cls, use: o.use ?? "", name: o.name ?? "", tagged: b.tagged, h: r1(top), fl: floors, flm: b.levels ? 1 : 0, lh, yr: o.year ?? 0, ar: area, cat, inf: inferred ? 1 : 0, ed: o.edited ? 1 : 0,
+      ...classKeys({ cat, height: top, floors, area, year: o.year }),
+    };
+  };
+  const buildings: PreviewFeature[] = s.buildings.map((b) => ({ type: "Feature", properties: { height: r1(b.minHeight + b.height), ...facts(b) }, geometry: { type: "Polygon", coordinates: b.rings.map(ring) } }));
+  const solids: PreviewFeature[] = s.solids.map((b) => ({ type: "Feature", properties: { base: r1(b.minHeight), top: r1(b.minHeight + b.height), ...facts(b) }, geometry: { type: "Polygon", coordinates: b.rings.map(ring) } }));
   const lines: PreviewFeature[] = s.lines.map((l) => ({
     type: "Feature", properties: { kind: l.kind, cls: l.cls, name: l.name ?? "", ...(l.bridge ? { bridge: true } : {}), ...(l.tunnel ? { tunnel: true } : {}) },
     geometry: { type: "LineString", coordinates: ll(l.pts) },
@@ -140,10 +149,10 @@ function sectionSpec(sec: Extract<EngineRequest, { type: "profile" }>["section"]
   return { id: sec.id, name: sec.name, a, b, depth: sec.depth, side: sec.side, exaggeration: sec.exaggeration };
 }
 
-async function handle(req: EngineRequest): Promise<{ res: EngineResponse; transfer: Transferable[] }> {
+async function handle(req: EngineRequest, report: (f: number) => void): Promise<{ res: EngineResponse; transfer: Transferable[] }> {
   switch (req.type) {
     case "dem":
-      return { res: await loadDem(req), transfer: [] };
+      return { res: await loadDem(req, report), transfer: [] };
     case "features":
       features = req.features; levelled = null; scene = null; sceneKey = "";
       return { res: { type: "features", count: features.length }, transfer: [] };
@@ -193,7 +202,7 @@ async function handle(req: EngineRequest): Promise<{ res: EngineResponse; transf
             water: s.areas.filter((a) => a.kind === "water").length, vegetation: s.areas.filter((a) => a.kind === "vegetation").length,
             trees: s.trees.length, standTrees: s.standTrees.length, bridges: new Set(s.bridges.map((b) => b.id)).size, minZ: s.minZ, maxZ: s.maxZ, buildMs: Math.round(performance.now() - t0),
           },
-          preview: preview(s, proj!),
+          preview: preview(s, proj!, req.settings.buildings.levelHeight),
         },
         transfer: [],
       };
@@ -273,7 +282,9 @@ async function handle(req: EngineRequest): Promise<{ res: EngineResponse; transf
 self.onmessage = async (ev: MessageEvent<EngineEnvelope>) => {
   const { id, req } = ev.data;
   try {
-    const { res, transfer } = await handle(req);
+    let last = -1;
+    const report = (f: number) => { const v = Math.round(f * 100) / 100; if (v !== last) { last = v; self.postMessage({ id, progress: v } satisfies EngineReply); } };
+    const { res, transfer } = await handle(req, report);
     self.postMessage({ id, ok: true, res } satisfies EngineReply, transfer);
   } catch (e) {
     const msg = e instanceof UserError ? e.message : "Processing failed: " + (e instanceof Error ? e.message : String(e));

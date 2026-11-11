@@ -1,3 +1,4 @@
+import { categoryOf, categoryUse, landuseCategory } from "./building-style";
 import { chaikin, clipPolyline, levelsFor, placeLabels, polylineLength, simplify, traceContours } from "./contours";
 import { clipRing, insideBounds, pointInPolygon, pointInRing, ringArea, ringCentroid } from "./clip";
 import { type DemGrid, gaussianBlur, sampleLngLat } from "./dem";
@@ -32,6 +33,14 @@ export interface SceneBuilding {
   year?: number;
   /** building:levels, when mapped */
   levels?: number;
+  /** corrected by the user on the map (height, floors, category or year) */
+  edited?: boolean;
+  /** storey height used for this building when the user set one */
+  levelHeight?: number;
+  /** for a building:part, the id of the outline it belongs to */
+  parent?: string;
+  /** category guessed from the land use it stands on, when nothing about its use is mapped */
+  inferred?: string;
 }
 export interface SceneLine {
   id: string; kind: "road" | "railway" | "waterway"; cls: string; name?: string; pts: XY[];
@@ -173,7 +182,7 @@ function projectRing(proj: Projector, r: LngLat[]): XY[] {
 
 export function buildFeatures(features: OsmFeature[], proj: Projector, heightAt: (x: number, y: number) => number, s: Settings, cover?: CoverGrid | null, covered?: (x: number, y: number) => boolean) {
   const b = proj.bounds();
-  const raw: (SceneBuilding & { outlineFlag: boolean; box: Bounds })[] = [];
+  const raw: (SceneBuilding & { outlineFlag: boolean; box: Bounds; heightEdited?: boolean })[] = [];
   const lines: SceneLine[] = [];
   const areas: SceneArea[] = [];
   const trees: SceneTree[] = [];
@@ -203,16 +212,24 @@ export function buildFeatures(features: OsmFeature[], proj: Projector, heightAt:
         if (!insideBounds(ringCentroid(rings[0]), b)) return;
         let ground = Infinity;
         for (const [x, y] of rings[0]) ground = Math.min(ground, heightAt(x, y));
-        const h = buildingHeight(f, s.buildings.levelHeight, s.buildings.defaultHeight);
+        const id = polys.length > 1 ? `${f.id}-${k}` : f.id;
+        const ed = f.part ? undefined : s.buildings.edits?.[id];
+        const lh = ed?.levelHeight ?? s.buildings.levelHeight;
+        const levels = ed?.levels ?? f.levels;
+        const h = ed?.height ?? (ed?.levels ? ed.levels * lh : buildingHeight(f, s.buildings.levelHeight, s.buildings.defaultHeight));
         const mh = buildingMinHeight(f, s.buildings.levelHeight);
         const minH = mh > 0 && mh < h ? mh : 0;
+        const use = ed?.use ? categoryUse(ed.use) : f.use;
+        const year = ed?.year ?? f.year;
         const box: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
         for (const [x, y] of rings[0]) { box.minX = Math.min(box.minX, x); box.minY = Math.min(box.minY, y); box.maxX = Math.max(box.maxX, x); box.maxY = Math.max(box.maxY, y); }
         raw.push({
-          id: polys.length > 1 ? `${f.id}-${k}` : f.id, name: f.name, cls: f.cls, rings,
+          id, name: f.name, cls: f.cls, rings,
           ground, minHeight: minH, base: ground + minH, height: h - minH,
-          tagged: !!(f.height || f.levels), part: f.part || undefined, outlineFlag: !!f.outline, box,
-          ...(f.use ? { use: f.use } : {}), ...(f.year ? { year: f.year } : {}), ...(f.levels ? { levels: f.levels } : {}),
+          tagged: !!(f.height || f.levels || ed?.height || ed?.levels), part: f.part || undefined, outlineFlag: !!f.outline, box,
+          ...(use ? { use } : {}), ...(year ? { year } : {}), ...(levels ? { levels } : {}),
+          ...(ed ? { edited: true, ...(ed.levelHeight ? { levelHeight: ed.levelHeight } : {}) } : {}),
+          heightEdited: !!(ed?.height || ed?.levels),
         });
       });
     } else if ((f.kind === "road" && L.roads) || (f.kind === "railway" && L.railways) || (f.kind === "waterway" && L.waterways)) {
@@ -281,15 +298,23 @@ export function buildFeatures(features: OsmFeature[], proj: Projector, heightAt:
   for (const x of raw) if (!x.part && !x.outlineFlag && flagged.some((o) => within(o, ringCentroid(x.rings[0])))) x.part = true;
   const parts = raw.filter((x) => x.part);
   const outlines = raw.filter((x) => !x.part);
+  const replaced = new Set<(typeof raw)[number]>();
   for (const o of outlines) {
     const inside = parts.filter((p) => within(o, ringCentroid(p.rings[0])));
+    // a height set by the user replaces the mapped parts: the outline is extruded as one block
+    if (o.heightEdited) { for (const p of inside) replaced.add(p); continue; }
     if (o.outlineFlag || inside.length) o.hasParts = true;
-    // parts of one building stand on the same ground as its outline
-    for (const p of inside) { p.ground = o.ground; p.base = o.ground + p.minHeight; }
+    // parts of one building stand on the same ground as its outline and share its category
+    for (const p of inside) {
+      p.ground = o.ground; p.base = o.ground + p.minHeight; p.parent = o.id;
+      if (o.edited) { p.edited = true; if (o.use) p.use = o.use; if (o.year) p.year = o.year; }
+    }
   }
-  const clean = ({ outlineFlag, box, ...rest }: (typeof raw)[number]): SceneBuilding => { void outlineFlag; void box; return rest; };
+  inferFromLanduse(outlines, landuse);
+  const clean = ({ outlineFlag, box, heightEdited, ...rest }: (typeof raw)[number]): SceneBuilding => { void outlineFlag; void box; void heightEdited; return rest; };
   const buildings = outlines.map(clean);
-  const solids = [...outlines.filter((o) => !o.hasParts || !parts.some((p) => within(o, ringCentroid(p.rings[0])))), ...parts].map(clean);
+  const kept = parts.filter((p) => !replaced.has(p));
+  const solids = [...outlines.filter((o) => !o.hasParts || !kept.some((p) => within(o, ringCentroid(p.rings[0])))), ...kept].map(clean);
   const standTrees = L.woodTrees && (stands.length || cover) ? generateTrees({ bounds: b, proj, stands, buildings: raw, water: waterRings, vegetation: vegRings, roads: roadLines, cover, heightAt }) : [];
   const bridges = buildBridges({ bridges: bridgeSrc, others: traffic, water: waterRings, bounds: b, heightAt, covered });
   return { buildings, solids, lines, areas, trees, standTrees, bridges, landuse };
@@ -505,6 +530,36 @@ export function waterPolygons(features: OsmFeature[]): LngLat[][][] {
 }
 
 /** The scene for an area. Pass the grid already levelled with flattenWater(grid, waterPolygons(features)). */
+/**
+ * A category for buildings with no use mapped, from the smallest land use area they stand in
+ * (a house in a residential area, a shed in an industrial one). Shown as inferred, never as mapped.
+ */
+function inferFromLanduse(buildings: (SceneBuilding & { box: Bounds })[], landuse: SceneLanduse[]) {
+  const areas = landuse.flatMap((l) => {
+    const cat = landuseCategory(l.cls);
+    if (!cat || !l.rings[0]?.length) return [];
+    const box: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const [x, y] of l.rings[0]) { box.minX = Math.min(box.minX, x); box.minY = Math.min(box.minY, y); box.maxX = Math.max(box.maxX, x); box.maxY = Math.max(box.maxY, y); }
+    return [{ cat, rings: l.rings, box, size: (box.maxX - box.minX) * (box.maxY - box.minY) }];
+  });
+  if (!areas.length) return;
+  // coarse grid of area boxes, so each building looks at a few areas only
+  const C = 250, cells = new Map<string, typeof areas>();
+  for (const a of areas) for (let i = Math.floor(a.box.minX / C); i <= Math.floor(a.box.maxX / C); i++) for (let j = Math.floor(a.box.minY / C); j <= Math.floor(a.box.maxY / C); j++) {
+    const k = `${i},${j}`; const list = cells.get(k); if (list) list.push(a); else cells.set(k, [a]);
+  }
+  for (const b of buildings) {
+    if (categoryOf(b.use, b.cls) !== "none") continue;
+    const [x, y] = ringCentroid(b.rings[0]);
+    let best: (typeof areas)[number] | null = null;
+    for (const a of cells.get(`${Math.floor(x / C)},${Math.floor(y / C)}`) ?? []) {
+      if (x < a.box.minX || x > a.box.maxX || y < a.box.minY || y > a.box.maxY || (best && a.size >= best.size)) continue;
+      if (pointInRing(x, y, a.rings[0]) && !a.rings.slice(1).some((h) => pointInRing(x, y, h))) best = a;
+    }
+    if (best) b.inferred = best.cat;
+  }
+}
+
 export function buildScene(area: Area, grid: DemGrid, features: OsmFeature[], s: Settings, cover?: CoverGrid | null): Scene {
   const proj = new Projector(area);
   const bounds = proj.bounds();

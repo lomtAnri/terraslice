@@ -1,12 +1,13 @@
 import {
   PDFDocument, PDFOperator, PDFOperatorNames, appendBezierCurve, closePath, endPath, lineTo, moveTo, popGraphicsState, pushGraphicsState, rectangle,
-  rgb, setDashPattern, type PDFName, setFillingRgbColor, setGraphicsState, setLineCap, setLineJoin, setLineWidth, setStrokingRgbColor, LineCapStyle, LineJoinStyle, type PDFPage,
+  rgb, setDashPattern, type PDFName, type PDFImage, concatTransformationMatrix, drawObject, setFillingRgbColor, setGraphicsState, setLineCap, setLineJoin, setLineWidth, setStrokingRgbColor, LineCapStyle, LineJoinStyle, type PDFPage,
 } from "pdf-lib";
 import { drawRuns, embedFonts, textWidth, type PdfFonts } from "@/lib/export/fonts";
 import type { XY } from "@/lib/geo/types";
-import { closed, parkingRow, type Plan, type PlanElement } from "@/lib/plan/model";
+import { buildingLabel, closed, dimGeometry, hatchStrokes, parkingRow, symbolPrims, type Plan, type PlanElement } from "@/lib/plan/model";
+import { placeSymbol, type SymbolPrim } from "@/lib/plan/symbols";
 import { groupCategory, mmPerMetre, SURROUNDINGS, type SheetGeometry, type Surrounding } from "@/lib/plan/sheet";
-import { MATERIAL_COLOR, PX_PER_MM, type PresentExtras, type PresentScene, type UnderlayGroup, type UnderText } from "./render";
+import { hatchRing, MATERIAL_COLOR, PX_PER_MM, ROAD_FILL, type PresentExtras, type PresentScene, type UnderlayGroup, type UnderText } from "./render";
 
 /**
  * The site plan sheet as vector primitives in paper millimetres (y down), written three ways:
@@ -30,7 +31,18 @@ export interface VStyle {
 export type VItem =
   | { t: "path"; d: string; s: VStyle; clip?: string }
   | { t: "text"; x: number; y: number; text: string; size: number; angle?: number; color?: string; opacity?: number; bold?: boolean; align?: "left" | "center" | "right" }
-  | { t: "image"; x: number; y: number; w: number; h: number; data: Uint8Array; mime: "image/jpeg" | "image/png" };
+  | {
+      t: "image"; x: number; y: number; w: number; h: number; data: Uint8Array; mime: "image/jpeg" | "image/png";
+      /** a placed (possibly turned) picture: paper = (a·u + c·v + e, b·u + d·v + f) for u, v in 0…1 from its top-left corner */
+      m?: [number, number, number, number, number, number];
+      opacity?: number;
+      blend?: "normal" | "multiply";
+      /** the decoded picture, for painting onto a canvas (not written to files) */
+      bitmap?: CanvasImageSource;
+    };
+
+/** The bytes and decoded picture of a plan asset, when loaded. */
+export type AssetLookup = (id: string) => { data: Uint8Array; mime: "image/png" | "image/jpeg"; bitmap?: CanvasImageSource } | null;
 
 export interface VLayer { id: string; name: string; clip?: { x: number; y: number; w: number; h: number }; items: VItem[] }
 export interface VDoc { W: number; H: number; title: string; background: string | null; layers: VLayer[] }
@@ -127,7 +139,7 @@ export function niceLength(max: number): number {
 }
 
 /** The drawing view as vector layers: surroundings first, then the plan's layers bottom-up. */
-export function drawingLayers(g: SheetGeometry, plan: Plan, groups: UnderlayGroup[], texts: UnderText[]): VLayer[] {
+export function drawingLayers(g: SheetGeometry, plan: Plan, groups: UnderlayGroup[], texts: UnderText[], assets: AssetLookup = () => null): VLayer[] {
   const s = mmPerMetre(g.scale);
   const cx = g.frame.x + g.frame.w / 2, cy = g.frame.y + g.frame.h / 2;
   const T = ([x, y]: XY): XY => [cx + (x - g.center[0]) * s, cy - (y - g.center[1]) * s];
@@ -160,13 +172,59 @@ export function drawingLayers(g: SheetGeometry, plan: Plan, groups: UnderlayGrou
   for (const layer of plan.layers) {
     if (!layer.visible) continue;
     const items: VItem[] = [];
-    for (const e of byLayer.get(layer.id) ?? []) items.push(...elementItems(e, layer.opacity * e.opacity, T, s));
+    for (const e of byLayer.get(layer.id) ?? []) items.push(...elementItems(e, layer.opacity * e.opacity, T, s, assets));
     if (items.length) out.push({ id: `plan-${layer.id}`, name: layer.name, clip, items });
   }
   return out;
 }
 
-function elementItems(e: PlanElement, alpha: number, T: (p: XY) => XY, s: number): VItem[] {
+const segPath = (segs: [XY, XY][], T: (p: XY) => XY) => {
+  let d = "";
+  for (const [a, b] of segs) { const [ax, ay] = T(a), [bx, by] = T(b); d += `M${f3(ax)} ${f3(ay)}L${f3(bx)} ${f3(by)}`; }
+  return d;
+};
+
+function symbolItems(prims: SymbolPrim[], alpha: number, T: (p: XY) => XY): VItem[] {
+  return prims.map((q) => ({ t: "path" as const, d: ringsPath([q.pts], q.closed, T), s: { fill: q.closed ? q.fill : null, fillOpacity: alpha, stroke: q.stroke && q.w > 0 ? q.stroke : null, width: q.w, strokeOpacity: alpha, cap: "round" as const } }));
+}
+
+/** Hatch lines clipped to the shape (paper mm); none when finer than 0.4 mm on paper. */
+function hatchItems(e: PlanElement, alpha: number, T: (p: XY) => XY, s: number): VItem[] {
+  const sp = e.hatchSpacing ?? 1;
+  if (!e.hatch || sp * s < 0.4) return [];
+  const ring = hatchRing(e);
+  const strokes = hatchStrokes(ring, e.hatch, sp, e.hatchAngle ?? 45);
+  if (!strokes?.length) return [];
+  return [{ t: "path", d: segPath(strokes, T), clip: ringsPath([ring], true, T), s: { stroke: e.stroke ?? "#1f2328", width: e.hatch === "dots" ? 0.35 : 0.1, strokeOpacity: alpha, cap: "round" } }];
+}
+
+function elementItems(e: PlanElement, alpha: number, T: (p: XY) => XY, s: number, assets: AssetLookup): VItem[] {
+  if (e.kind === "dim") {
+    const d = dimGeometry(e), color = e.stroke ?? "#1d4ed8", w = e.width || 0.18;
+    const [x, y] = T(d.at);
+    return [
+      { t: "path", d: segPath([...d.ext, [d.a2, d.b2]], T), s: { stroke: color, width: w, strokeOpacity: alpha, cap: "butt" } },
+      { t: "path", d: segPath(d.ticks, T), s: { stroke: color, width: w * 2.2, strokeOpacity: alpha, cap: "butt" } },
+      { t: "text", x, y, text: d.text, size: d.size * s, angle: d.angle, color, opacity: alpha, align: "center" },
+    ];
+  }
+  if (e.kind === "road") {
+    if (e.pts.length < 2) return [];
+    const rw = e.rw ?? 6, edge = Math.max(0.18, e.width || 0.25), line = ringsPath([e.pts], false, T);
+    const out: VItem[] = [
+      { t: "path", d: line, s: { stroke: e.stroke ?? "#6b6f76", width: rw * s, strokeOpacity: alpha, cap: "butt" } },
+      { t: "path", d: line, s: { stroke: ROAD_FILL[e.material ?? "asphalt"] ?? ROAD_FILL.asphalt, width: Math.max(rw * s * 0.2, rw * s - 2 * edge), strokeOpacity: alpha, cap: "butt" } },
+    ];
+    if (e.centre !== false && rw >= 3) out.push({ t: "path", d: line, s: { stroke: e.stroke ?? "#6b6f76", width: 0.18, dash: [3 * s, 3 * s], strokeOpacity: alpha, cap: "butt" } });
+    return out;
+  }
+  if (e.kind === "symbol") return symbolItems(symbolPrims(e), alpha, T);
+  if (e.kind === "image") {
+    const [p0, p1, , p3] = e.pts.map(T);
+    const a = e.asset ? assets(e.asset) : null;
+    if (!a) return [{ t: "path", d: ringsPath([e.pts], true, T), s: { stroke: "#8a8f96", width: 0.18, dash: [1.5, 1], strokeOpacity: alpha } }];
+    return [{ t: "image", x: p0[0], y: p0[1], w: 0, h: 0, data: a.data, mime: a.mime, bitmap: a.bitmap, opacity: alpha, blend: e.blend, m: [p1[0] - p0[0], p1[1] - p0[1], p3[0] - p0[0], p3[1] - p0[1], p0[0], p0[1]] }];
+  }
   if (e.kind === "text") {
     const [x, y] = T(e.pts[0]);
     return [{ t: "text", x, y, text: e.text ?? "", size: (e.size ?? 1) * s, angle: e.angle ?? 0, color: e.fill ?? "#1f2328", opacity: alpha }];
@@ -180,7 +238,7 @@ function elementItems(e: PlanElement, alpha: number, T: (p: XY) => XY, s: number
         { t: "path", d: circlePath(x, y, Math.min(0.3, r * 0.15)), s: { fill: "#3f6d3a", fillOpacity: alpha } },
       ];
     }
-    return [{ t: "path", d: circlePath(x, y, r), s: { fill: e.fill, fillOpacity: alpha * e.fillOpacity, stroke: e.stroke && e.width > 0 ? e.stroke : null, width: Math.max(0.05, e.width), dash: dashMm(e.dash, e.width), strokeOpacity: alpha, cap: "round" } }];
+    return [{ t: "path", d: circlePath(x, y, r), s: { fill: e.fill, fillOpacity: alpha * e.fillOpacity, stroke: e.stroke && e.width > 0 ? e.stroke : null, width: Math.max(0.05, e.width), dash: dashMm(e.dash, e.width), strokeOpacity: alpha, cap: "round" } }, ...hatchItems(e, alpha, T, s)];
   }
   if (e.kind === "clear") {
     const ring = ringsPath([e.pts], true, T);
@@ -199,20 +257,25 @@ function elementItems(e: PlanElement, alpha: number, T: (p: XY) => XY, s: number
     const kerb = [p.outline[2], p.outline[3]] as XY[];
     let lines = "";
     for (const [a, b] of [...p.dividers, kerb as [XY, XY]]) { const [ax, ay] = T(a), [bx, by] = T(b); lines += `M${f3(ax)} ${f3(ay)}L${f3(bx)} ${f3(by)}`; }
-    return [
+    const out: VItem[] = [
       { t: "path", d: ringsPath([p.outline], true, T), s: { fill: "#c9cbcd", fillOpacity: alpha * 0.5 } },
       { t: "path", d: lines, s: { stroke: e.stroke ?? "#6b6f76", width: Math.max(0.18, e.width), strokeOpacity: alpha, cap: "round" } },
     ];
+    for (const ring of p.aisles) out.push({ t: "path", d: segPath(hatchStrokes(ring, "lines", 0.4, 45) ?? [], T), clip: ringsPath([ring], true, T), s: { stroke: e.stroke ?? "#6b6f76", width: 0.13, strokeOpacity: alpha } });
+    for (const sg of p.signs) out.push(...symbolItems(placeSymbol("accessible", sg.at, sg.angle - 90, 1), alpha, T));
+    return out;
   }
   const isClosed = closed(e);
   const fill = e.material ? MATERIAL_COLOR[e.material] : e.role === "building" && !e.fill ? (e.roof === "flat" ? "#e9e6df" : e.roofColor ?? "#d9987a") : e.fill;
-  return [{
-    t: "path", d: ringsPath([e.pts], isClosed, T),
-    s: {
-      fill: isClosed ? fill ?? null : null, fillOpacity: alpha * (e.material || e.role === "building" ? 1 : e.fillOpacity), evenOdd: true,
-      stroke: e.stroke && e.width > 0 ? e.stroke : null, width: Math.max(0.05, e.width), dash: dashMm(e.dash, e.width), strokeOpacity: alpha, cap: "round",
-    },
-  }];
+  const out: VItem[] = isClosed && fill ? [{ t: "path", d: ringsPath([e.pts], true, T), s: { fill, fillOpacity: alpha * (e.material || e.role === "building" ? 1 : e.fillOpacity), evenOdd: true, stroke: null } }] : [];
+  if (isClosed) out.push(...hatchItems(e, alpha, T, s));
+  if (e.stroke && e.width > 0) out.push({ t: "path", d: ringsPath([e.pts], isClosed, T), s: { stroke: e.stroke, width: Math.max(0.05, e.width), dash: dashMm(e.dash, e.width), strokeOpacity: alpha, cap: "round" } });
+  const lb = buildingLabel(e);
+  if (lb) {
+    const [x, y] = T(lb.at), h = lb.size * s;
+    lb.lines.forEach((t, i) => out.push({ t: "text", x, y: y + (i - (lb.lines.length - 1) / 2) * h * 1.15 + h * 0.35, text: t, size: h * (i ? 0.7 : 1), bold: !i, color: "#2b2f35", opacity: alpha, align: "center" }));
+  }
+  return out;
 }
 
 // --- writers --------------------------------------------------------------------------------------
@@ -259,7 +322,9 @@ export function toSvg(doc: VDoc): string {
         const rot = it.angle ? ` transform="rotate(${f3(-it.angle)} ${f3(it.x)} ${f3(it.y)})"` : "";
         body.push(`<text x="${f3(it.x)}" y="${f3(it.y)}" font-family="${FONT_STACK}" font-size="${f3(it.size)}"${it.bold ? ` font-weight="700"` : ""} fill="${it.color ?? "#1d1f23"}"${it.opacity != null && it.opacity < 1 ? ` fill-opacity="${f3(it.opacity)}"` : ""} text-anchor="${anchor}"${rot}>${esc(it.text)}</text>`);
       } else {
-        body.push(`<image x="${f3(it.x)}" y="${f3(it.y)}" width="${f3(it.w)}" height="${f3(it.h)}" preserveAspectRatio="none" xlink:href="data:${it.mime};base64,${b64(it.data)}"/>`);
+        const extra = `${it.opacity != null && it.opacity < 1 ? ` opacity="${f3(it.opacity)}"` : ""}${it.blend === "multiply" ? ` style="mix-blend-mode:multiply"` : ""}`;
+        if (it.m) body.push(`<image width="1" height="1" preserveAspectRatio="none" transform="matrix(${it.m.map((v) => (Math.round(v * 1e5) / 1e5).toString()).join(" ")})"${extra} xlink:href="data:${it.mime};base64,${b64(it.data)}"/>`);
+        else body.push(`<image x="${f3(it.x)}" y="${f3(it.y)}" width="${f3(it.w)}" height="${f3(it.h)}" preserveAspectRatio="none"${extra} xlink:href="data:${it.mime};base64,${b64(it.data)}"/>`);
       }
     }
     body.push(`</g>`);
@@ -294,12 +359,12 @@ function pathOps(d: string, H: number): PDFOperator[] {
 class PdfPainter {
   private states = new Map<string, PDFName>();
   constructor(private doc: PDFDocument, private page: PDFPage, private H: number, private fonts: PdfFonts) {}
-  private gs(fill?: number, stroke?: number): PDFOperator[] {
-    if ((fill == null || fill >= 1) && (stroke == null || stroke >= 1)) return [];
-    const key = `${fill ?? 1}|${stroke ?? 1}`;
+  private gs(fill?: number, stroke?: number, blend?: "normal" | "multiply"): PDFOperator[] {
+    if ((fill == null || fill >= 1) && (stroke == null || stroke >= 1) && blend !== "multiply") return [];
+    const key = `${fill ?? 1}|${stroke ?? 1}|${blend ?? "normal"}`;
     let name = this.states.get(key);
     if (!name) {
-      const obj = this.doc.context.obj({ Type: "ExtGState", ca: fill ?? 1, CA: stroke ?? 1 });
+      const obj = this.doc.context.obj({ Type: "ExtGState", ca: fill ?? 1, CA: stroke ?? 1, ...(blend === "multiply" ? { BM: "Multiply" } : {}) });
       name = this.page.node.newExtGState("GS", obj);
       this.states.set(key, name);
     }
@@ -337,9 +402,19 @@ class PdfPainter {
     const a = ((it.angle ?? 0) * Math.PI) / 180;
     drawRuns(this.page, this.fonts, it.text, { x: it.x * MM + dx * Math.cos(a), y: (this.H - it.y) * MM + dx * Math.sin(a), sizePt, color: it.color, angle: it.angle ?? 0, bold: it.bold, opacity: it.opacity != null && it.opacity < 1 ? it.opacity : undefined });
   }
+  private embedded = new Map<Uint8Array, PDFImage>();
   async image(it: Extract<VItem, { t: "image" }>) {
-    const img = it.mime === "image/png" ? await this.doc.embedPng(it.data) : await this.doc.embedJpg(it.data);
-    this.page.drawImage(img, { x: it.x * MM, y: (this.H - it.y - it.h) * MM, width: it.w * MM, height: it.h * MM });
+    let img = this.embedded.get(it.data);
+    if (!img) { img = it.mime === "image/png" ? await this.doc.embedPng(it.data) : await this.doc.embedJpg(it.data); this.embedded.set(it.data, img); }
+    if (!it.m) { this.page.drawImage(img, { x: it.x * MM, y: (this.H - it.y - it.h) * MM, width: it.w * MM, height: it.h * MM, opacity: it.opacity }); return; }
+    // the unit square of the image onto its corners (PDF space has y up and the image's origin bottom-left)
+    const [a, b, c, d, e, f] = it.m;
+    const name = this.page.node.newXObject("Im", img.ref);
+    this.push([
+      pushGraphicsState(), ...this.gs(it.opacity, undefined, it.blend),
+      concatTransformationMatrix(MM * a, -MM * b, -MM * c, MM * d, MM * (c + e), MM * (this.H - d - f)),
+      drawObject(name), popGraphicsState(),
+    ]);
   }
 }
 
@@ -383,6 +458,17 @@ export function paintCanvas(g: CanvasRenderingContext2D, doc: VDoc, pxPerMm: num
           g.lineJoin = "round"; g.lineCap = s.cap ?? "butt"; g.setLineDash(s.dash ?? []);
           g.stroke(p);
         }
+        g.restore();
+      } else if (it.t === "image") {
+        if (!it.bitmap || !it.m) continue;
+        const bm = it.bitmap as CanvasImageSource & { width: number; height: number };
+        g.save();
+        const [a, b, c, d, e, f] = it.m;
+        g.transform(a / bm.width, b / bm.width, c / bm.height, d / bm.height, e, f);
+        g.globalAlpha = it.opacity ?? 1;
+        g.globalCompositeOperation = it.blend === "multiply" ? "multiply" : "source-over";
+        g.imageSmoothingQuality = "high";
+        g.drawImage(bm, 0, 0);
         g.restore();
       } else if (it.t === "text") {
         if (!it.text) continue;

@@ -1,6 +1,11 @@
+import { AWS_TERRAIN_URL, MAPTERHORN_URL, type DemUrls } from "@/lib/geo/dem-source";
 import type { StyleSpecification } from "maplibre-gl";
 
-export const TERRAIN_URL = process.env.NEXT_PUBLIC_TERRAIN_URL || "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+/** Fallback elevation tiles (256 px Terrarium): Terrain Tiles on AWS. */
+export const TERRAIN_URL = process.env.NEXT_PUBLIC_TERRAIN_URL || AWS_TERRAIN_URL;
+/** Main elevation tiles (512 px Terrarium, 404 past their deepest zoom): Mapterhorn, or a mirror of it. "none" turns it off. */
+export const DEM_URL = process.env.NEXT_PUBLIC_DEM_URL === "none" ? null : process.env.NEXT_PUBLIC_DEM_URL || MAPTERHORN_URL;
+export const DEM_URLS: DemUrls = { primary: DEM_URL, fallback: TERRAIN_URL };
 const STYLE_BASE = process.env.NEXT_PUBLIC_MAP_STYLE_BASE || "https://tiles.openfreemap.org/styles";
 const GLYPHS = process.env.NEXT_PUBLIC_MAP_GLYPHS || "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 const SATELLITE = process.env.NEXT_PUBLIC_SATELLITE_URL || "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg";

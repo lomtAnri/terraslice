@@ -5,15 +5,18 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Segmented, Switch } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { area, bbox, boxCenter, DASHES, length, MATERIALS, mirror, newId, parkingRow, rotate, scale, TREE_KINDS, unionBox, type Box, type Material, type Plan, type PlanElement, type PlanLayer, type TreeKind } from "@/lib/plan/model";
+import { area, bbox, boxCenter, DASHES, dimValue, FREE_SCALE, groupElements, HATCHES, imageFrame, length, MATERIALS, mirror, newId, PARK_ANGLES, parkingRow, rotate, scale, scaleXY, transformElement, translate, TREE_KINDS, ungroupElements, unionBox, type Box, type Hatch, type Material, type ParkAngle, type Plan, type PlanElement, type PlanLayer, type TreeKind } from "@/lib/plan/model";
+import { SYMBOL_NAME, SYMBOLS, type SymbolKind } from "@/lib/plan/symbols";
 import { DPI_CHOICES, maxRasterDpi, papersThatFit, planSheetGeometry, presetOf, QUALITY_PRESETS, sheetContent, SHEET_SCALES, SURROUNDINGS, type QualityPreset } from "@/lib/plan/sheet";
 import { PanelSection, Row, smallInput, smallSelect } from "../ui";
 
 const WIDTHS = [0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2];
 const KIND_NAME: Record<PlanElement["kind"], [string, string]> = {
   line: ["line", "lines"], polyline: ["polyline", "polylines"], polygon: ["closed shape", "closed shapes"], rect: ["rectangle", "rectangles"], circle: ["circle", "circles"], text: ["text", "texts"],
-  tree: ["tree", "trees"], parking: ["parking row", "parking rows"], clear: ["cleared area", "cleared areas"],
+  tree: ["tree", "trees"], parking: ["parking row", "parking rows"], clear: ["cleared area", "cleared areas"], image: ["image", "images"],
+  dim: ["dimension", "dimensions"], road: ["road", "roads"], symbol: ["symbol", "symbols"],
 };
+const HATCH_NAME: Record<Hatch, string> = { lines: "Lines", cross: "Cross-hatch", dots: "Dots", brick: "Brick", grass: "Grass" };
 const MATERIAL_NAME: Record<Material, string> = { grass: "Grass", meadow: "Meadow", paving: "Paving", gravel: "Gravel", asphalt: "Asphalt", water: "Water", sand: "Sand", wood: "Wood deck", soil: "Soil" };
 const TREE_NAME: Record<TreeKind, string> = { broadleaf: "Broadleaf", round: "Round", conifer: "Conifer", blossom: "Blossom" };
 const LIGHTS = [["N", 0], ["NE", 45], ["E", 90], ["SE", 135], ["S", 180], ["SW", 225], ["W", 270], ["NW", 315]] as const;
@@ -22,7 +25,7 @@ const m1 = (v: number) => `${v.toLocaleString("en-US", { maximumFractionDigits: 
 
 export interface PlanFile { id: string; name: string; features: number; shown: boolean; placed: boolean }
 
-export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, files, onCopyFile, hasPreview, hasParcel, actions, onExport, exporting, fit }: {
+export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, files, onCopyFile, hasPreview, hasParcel, actions, onExport, exporting, fit, onTool }: {
   plan: Plan;
   onCommit: (plan: Plan, key?: string) => void;
   onPrefs: (patch: Partial<Plan>) => void;
@@ -38,6 +41,8 @@ export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, fi
   exporting: boolean;
   /** the parcel or area, framed when the plan is empty */
   fit: Box | null;
+  /** switch the canvas tool (calibrate, align) */
+  onTool?: (t: "calibrate" | "align") => void;
 }) {
   const sel = new Set(selection);
   const els = plan.elements.filter((e) => sel.has(e.id));
@@ -71,7 +76,7 @@ export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, fi
 
       <LayersSection plan={plan} onCommit={onCommit} onPrefs={onPrefs} setSelection={setSelection} />
 
-      {els.length > 0 && <SelectionSection plan={plan} els={els} onCommit={onCommit} actions={actions} />}
+      {els.length > 0 && <SelectionSection plan={plan} els={els} onCommit={onCommit} actions={actions} onTool={onTool} />}
 
       <LookSection plan={plan} onPrefs={onPrefs} />
       <DownloadSection plan={plan} onPrefs={onPrefs} onExport={onExport} exporting={exporting} fit={fit} />
@@ -167,7 +172,7 @@ function LayersSection({ plan, onCommit, onPrefs, setSelection }: { plan: Plan; 
   );
 }
 
-function SelectionSection({ plan, els, onCommit, actions }: { plan: Plan; els: PlanElement[]; onCommit: (p: Plan, key?: string) => void; actions: { remove: () => void; duplicate: () => void } }) {
+function SelectionSection({ plan, els, onCommit, actions, onTool }: { plan: Plan; els: PlanElement[]; onCommit: (p: Plan, key?: string) => void; actions: { remove: () => void; duplicate: () => void }; onTool?: (t: "calibrate" | "align") => void }) {
   const [angle, setAngle] = useState("15");
   const [pct, setPct] = useState("100");
   const ids = new Set(els.map((e) => e.id));
@@ -179,7 +184,17 @@ function SelectionSection({ plan, els, onCommit, actions }: { plan: Plan; els: P
   const title = els.length === 1 ? KIND_NAME[first.kind][0] : kinds.length === 1 ? `${els.length} ${KIND_NAME[first.kind][1]}` : `${els.length} elements`;
   const center = boxCenter(unionBox(els.map(bbox))!);
   const fillable = els.some((e) => (e.kind === "polygon" || e.kind === "rect" || e.kind === "circle") && e.role !== "building" && !e.material);
-  const strokable = els.some((e) => e.kind !== "text" && e.kind !== "tree" && e.kind !== "clear");
+  const hatchable = els.every((e) => e.kind === "polygon" || e.kind === "rect" || e.kind === "circle");
+  const strokable = els.some((e) => e.kind !== "text" && e.kind !== "tree" && e.kind !== "clear" && e.kind !== "image" && e.kind !== "symbol");
+  const dims = els.length === 1 && first.kind === "dim" ? first : null;
+  const roads = els.every((e) => e.kind === "road");
+  const symbols = els.every((e) => e.kind === "symbol");
+  const grouped = els.some((e) => e.group);
+  const free = els.every((e) => FREE_SCALE.has(e.kind));
+  const all = unionBox(els.map(bbox))!;
+  const image = els.length === 1 && first.kind === "image" ? first : null;
+  const frame = image ? imageFrame(image) : null;
+  const asset = image ? plan.assets.find((a) => a.id === image.asset) : undefined;
   const clearings = els.every((e) => e.kind === "clear");
   const shapes = els.every((e) => e.kind === "polygon" || e.kind === "rect");
   const use = first.role === "building" ? "building" : first.material ?? "shape";
@@ -203,6 +218,29 @@ function SelectionSection({ plan, els, onCommit, actions }: { plan: Plan; els: P
         {totalArea > 0 && <><dt className="text-muted">Area</dt><dd className="text-right font-mono tabular-nums">{m2(totalArea)}</dd></>}
         {totalLength > 0 && <><dt className="text-muted">{els.every((e) => e.kind === "polygon" || e.kind === "rect" || e.kind === "circle") ? "Perimeter" : "Length"}</dt><dd className="text-right font-mono tabular-nums">{m1(totalLength)}</dd></>}
       </dl>
+      <div className="mb-2 grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5" data-testid="plan-geometry">
+        <span className="text-xs text-muted">Position</span>
+        <div className="flex items-center gap-1">
+          <span className="text-[11px] text-muted">E</span>
+          <input aria-label="Left edge east" defaultValue={all[0].toFixed(2)} key={`x-${all[0]}`} className={cn(smallInput, "w-[4.5rem]")} onBlur={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v) && Math.abs(v - all[0]) > 1e-6) change((x) => translate(x, v - all[0], 0)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+          <span className="text-[11px] text-muted">N</span>
+          <input aria-label="Bottom edge north" defaultValue={all[1].toFixed(2)} key={`y-${all[1]}`} className={cn(smallInput, "w-[4.5rem]")} onBlur={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v) && Math.abs(v - all[1]) > 1e-6) change((x) => translate(x, 0, v - all[1])); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+        </div>
+        <span className="text-xs text-muted">Size</span>
+        <div className="flex items-center gap-1">
+          <span className="text-[11px] text-muted">W</span>
+          <input aria-label="Width of the selection" defaultValue={(all[2] - all[0]).toFixed(2)} key={`w-${all[2] - all[0]}`} className={cn(smallInput, "w-[4.5rem]")} onBlur={(e) => { const v = Number(e.target.value.replace(",", ".")); const w0 = all[2] - all[0]; if (v > 0 && w0 > 1e-9 && Math.abs(v - w0) > 1e-6) { const k = v / w0; change((x) => (free ? scaleXY(x, [all[0], all[1]], k, 1) : scale(x, [all[0], all[1]], k))); } }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+          <span className="text-[11px] text-muted">H</span>
+          <input aria-label="Height of the selection" disabled={!free} title={free ? undefined : "Width and height change together for this selection"} defaultValue={(all[3] - all[1]).toFixed(2)} key={`h-${all[3] - all[1]}`} className={cn(smallInput, "w-[4.5rem] disabled:opacity-50")} onBlur={(e) => { const v = Number(e.target.value.replace(",", ".")); const h0 = all[3] - all[1]; if (v > 0 && h0 > 1e-9 && Math.abs(v - h0) > 1e-6) { const k = v / h0; change((x) => scaleXY(x, [all[0], all[1]], 1, k)); } }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+        </div>
+      </div>
+      {(els.length > 1 || grouped) && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          {els.length > 1 && <Button size="xs" variant="outline" onClick={() => { const n = groupElements(plan, els.map((e) => e.id)); if (n) onCommit(n); }} title="Ctrl+G">Group</Button>}
+          {grouped && <Button size="xs" variant="outline" onClick={() => { const n = ungroupElements(plan, els.map((e) => e.id)); if (n) onCommit(n); }} title="Ctrl+Shift+G">Ungroup</Button>}
+          {grouped && <span className="text-[11px] text-muted" data-testid="plan-grouped">Selected and moved together</span>}
+        </div>
+      )}
       {clearings && (
         <>
           <p className="mb-2 text-xs text-muted">The surroundings inside are left out of the plan. Delete the area (or undo) to bring them back.</p>
@@ -214,6 +252,36 @@ function SelectionSection({ plan, els, onCommit, actions }: { plan: Plan; els: P
             </select>
           </Row>
         </>
+      )}
+      {image && frame && (
+        <>
+          <p className="mb-1 truncate text-xs text-muted" title={asset?.name}>{asset?.name ?? "Picture not found"}{asset ? ` · ${asset.w.toLocaleString("en-US")} × ${asset.h.toLocaleString("en-US")} px` : ""}{asset?.source.kind === "pdf" ? ` · ${asset.source.dpi} dpi` : ""}</p>
+          <p className={cn("mb-2 rounded-md px-2 py-1 text-[11px]", image.calibrated ? "bg-success-soft text-success" : "bg-warning-soft text-warning")} data-testid="image-calibration">
+            {image.calibrated ? "Calibrated: sizes are real metres." : "Not calibrated: sizes are only as placed. Calibrate with two points of known distance before measuring on it."}
+          </p>
+          <NumberRow label="Width" unit="m" value={Math.round(frame.w * 1000) / 1000} min={0.01} onChange={(v) => change((e) => { const k = v / (imageFrame(e).w || 1); const c = imageFrame(e).center; return { ...transformElement(e, { a: k, b: 0, tx: c[0] - k * c[0], ty: c[1] - k * c[1] }), calibrated: false }; })} />
+          <p className="-mt-1 mb-1 text-right text-[11px] text-muted">height {m1(frame.h)}</p>
+          <NumberRow label="Rotation" unit="°" value={Math.round(frame.angle * 100) / 100} min={-360} onChange={(v) => change((e) => rotate(e, imageFrame(e).center, v - imageFrame(e).angle))} />
+          <Row label="Centre E / N">
+            <div className="flex items-center gap-1">
+              <input aria-label="Centre east" defaultValue={frame.center[0].toFixed(2)} key={`ce-${frame.center[0]}`} className={cn(smallInput, "w-20")} onBlur={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v)) change((x) => translate(x, v - imageFrame(x).center[0], 0)); }} />
+              <input aria-label="Centre north" defaultValue={frame.center[1].toFixed(2)} key={`cn-${frame.center[1]}`} className={cn(smallInput, "w-20")} onBlur={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v)) change((x) => translate(x, 0, v - imageFrame(x).center[1])); }} />
+            </div>
+          </Row>
+          <Switch checked={image.blend === "multiply"} onChange={(v) => style({ blend: v ? "multiply" : "normal" })} label="White paper see-through" description="Multiply: the drawing's white background shows what is under it" />
+          {onTool && (
+            <div className="flex flex-wrap gap-1.5 py-1.5">
+              <Button size="xs" variant="outline" onClick={() => onTool("calibrate")}>Calibrate…</Button>
+              <Button size="xs" variant="outline" onClick={() => onTool("align")}>Align to points…</Button>
+            </div>
+          )}
+        </>
+      )}
+      {!image && els.length > 0 && onTool && els.every((e) => e.kind !== "tree") && (
+        <div className="flex flex-wrap gap-1.5 pb-1.5">
+          <Button size="xs" variant="ghost" onClick={() => onTool("calibrate")}>Calibrate scale…</Button>
+          <Button size="xs" variant="ghost" onClick={() => onTool("align")}>Align to points…</Button>
+        </div>
       )}
       {parking && <p className="mb-2 text-xs" data-testid="parking-count">{parking.count} bay{parking.count === 1 ? "" : "s"}</p>}
       {shapes && (
@@ -253,8 +321,75 @@ function SelectionSection({ plan, els, onCommit, actions }: { plan: Plan; els: P
       {parking && (
         <>
           <NumberRow label="Bay width" unit="m" value={first.bay ?? 2.5} min={1} onChange={(v) => style({ bay: v })} />
-          <NumberRow label="Bay depth" unit="m" value={first.depth ?? 5} min={0.5} onChange={(v) => style({ depth: v })} />
+          <NumberRow label={first.parkAngle === 0 ? "Bay length" : "Bay depth"} unit="m" value={first.depth ?? 5} min={0.5} onChange={(v) => style({ depth: v })} />
           <div className="py-1"><Button size="xs" variant="outline" onClick={() => style({ side: first.side === -1 ? 1 : -1 })}>Bays to the other side</Button></div>
+        </>
+      )}
+      {dims && (
+        <>
+          <Row label="Measured"><span className="font-mono text-xs tabular-nums" data-testid="dim-value">{dimValue(dims).toFixed(3)} m</span></Row>
+          <Row label="Text" hint="Empty: the measured length">
+            <input aria-label="Dimension text" defaultValue={dims.text ?? ""} key={`dt-${dims.id}-${dims.text}`} placeholder={dimValue(dims).toFixed(2)} onBlur={(e) => { const v = e.target.value.trim().slice(0, 60); if (v !== (dims.text ?? "")) style({ text: v || undefined }); }} className={cn(smallInput, "w-28 text-left font-sans")} />
+          </Row>
+          <NumberRow label="Text height" unit="m" value={dims.size ?? 0.5} min={0.01} onChange={(v) => style({ size: v })} />
+          <NumberRow label="Stand-off" unit="m" value={dims.offset ?? 0} min={-100000} onChange={(v) => style({ offset: v })} />
+        </>
+      )}
+      {roads && (
+        <>
+          <NumberRow label="Road width" unit="m" value={first.rw ?? 6} min={0.3} onChange={(v) => style({ rw: Math.min(80, v) })} />
+          <Row label="Surface">
+            <select aria-label="Road surface of the selection" className={smallSelect} value={first.material ?? "asphalt"} onChange={(e) => style({ material: e.target.value as Material })}>
+              <option value="asphalt">Asphalt</option>
+              <option value="paving">Paving</option>
+              <option value="gravel">Gravel</option>
+            </select>
+          </Row>
+          <Switch checked={first.centre !== false} onChange={(v) => style({ centre: v })} label="Centre line" />
+        </>
+      )}
+      {symbols && (
+        <>
+          <Row label="Symbol">
+            <select aria-label="Symbol of the selection" className={cn(smallSelect, "max-w-[10rem]")} value={first.symbol ?? "shrub"} onChange={(e) => style({ symbol: e.target.value as SymbolKind })}>
+              {SYMBOLS.map((k) => <option key={k} value={k}>{SYMBOL_NAME[k]}</option>)}
+            </select>
+          </Row>
+          <NumberRow label="Symbol scale" unit="×" value={first.size ?? 1} min={0.05} onChange={(v) => style({ size: Math.min(50, v) })} />
+          <NumberRow label="Symbol angle" unit="°" value={first.angle ?? 0} min={-360} onChange={(v) => style({ angle: Math.max(-360, Math.min(360, v)) })} />
+        </>
+      )}
+      {parking && (
+        <Row label="Bay angle">
+          <select aria-label="Bay angle of the row" className={smallSelect} value={first.parkAngle ?? 90} onChange={(e) => style({ parkAngle: Number(e.target.value) as ParkAngle })}>
+            {PARK_ANGLES.map((a) => <option key={a} value={a}>{a ? `${a}°` : "Parallel"}</option>)}
+          </select>
+        </Row>
+      )}
+      {parking && <NumberRow label="Accessible bays" unit="" value={first.accessible ?? 0} min={0} onChange={(v) => style({ accessible: Math.min(100, Math.round(v)) || undefined })} />}
+      {shapes && first.role === "building" && els.length === 1 && (
+        <>
+          <Row label="Name or number">
+            <input aria-label="Building name or number" defaultValue={first.text ?? ""} key={`bn-${first.id}-${first.text}`} placeholder="e.g. Block A" onBlur={(e) => { const v = e.target.value.trim().slice(0, 60); if (v !== (first.text ?? "")) style({ text: v || undefined }); }} className={cn(smallInput, "w-32 text-left font-sans")} />
+          </Row>
+          <NumberRow label="Floors" unit="" value={first.floors ?? 0} min={0} onChange={(v) => { const f = Math.round(v); style(f > 0 ? { floors: Math.min(300, f), height: Math.round(Math.min(300, f) * 3 * 10) / 10 } : { floors: undefined }); }} />
+          <p className="-mt-1 mb-1 text-right text-[11px] text-muted">Floors set the height at 3 m each</p>
+        </>
+      )}
+      {hatchable && (
+        <>
+          <Row label="Hatch">
+            <select aria-label="Hatch pattern" className={smallSelect} value={first.hatch ?? ""} onChange={(e) => style(e.target.value ? { hatch: e.target.value as Hatch, hatchSpacing: first.hatchSpacing ?? 1, hatchAngle: first.hatchAngle ?? 45 } : { hatch: undefined })}>
+              <option value="">None</option>
+              {HATCHES.map((h) => <option key={h} value={h}>{HATCH_NAME[h]}</option>)}
+            </select>
+          </Row>
+          {first.hatch && (
+            <>
+              <NumberRow label="Hatch spacing" unit="m" value={first.hatchSpacing ?? 1} min={0.05} onChange={(v) => style({ hatchSpacing: Math.min(100, v) })} />
+              <NumberRow label="Hatch angle" unit="°" value={first.hatchAngle ?? 45} min={-180} onChange={(v) => style({ hatchAngle: Math.max(-180, Math.min(180, v)) })} />
+            </>
+          )}
         </>
       )}
       <Row label="Layer">
@@ -368,7 +503,7 @@ function DownloadSection({ plan, onPrefs, onExport, exporting, fit }: { plan: Pl
   const presentation = plan.style.view === "presentation";
   const g = planSheetGeometry(plan, fit);
   const bigger = g.fits ? [] : papersThatFit(o, sheetContent(plan, fit));
-  const vectorOnly = !presentation && (o.format === "pdf" || o.format === "svg");
+  const vectorOnly = o.format === "dxf" || (!presentation && (o.format === "pdf" || o.format === "svg"));
   // the dpi limit applies to the frame (presentation in PDF/SVG) or the whole page (PNG/JPEG)
   const maxDpi = vectorOnly ? Infinity : presentation && (o.format === "pdf" || o.format === "svg") ? maxRasterDpi(g.frame.w, g.frame.h) : maxRasterDpi(g.W, g.H);
   const preset = presetOf(o.dpi);
@@ -412,10 +547,13 @@ function DownloadSection({ plan, onPrefs, onExport, exporting, fit }: { plan: Pl
           <option value="svg">SVG</option>
           <option value="png">PNG</option>
           <option value="jpg">JPEG</option>
+          <option value="dxf">DXF (CAD, real coordinates)</option>
         </select>
       </Row>
       <p className="mb-2 text-[11px] text-muted" data-testid="sheet-format-note">
-        {vectorOnly
+        {o.format === "dxf"
+          ? "The drawing in real-world metres for AutoCAD, ArchiCAD or Revit: UTM eastings and northings when the plan is on the map, one CAD layer per plan layer. No sheet, fills or pictures."
+          : vectorOnly
           ? `Vector: lines and text stay sharp at any zoom and can be edited in Illustrator or Inkscape. Resolution does not apply.`
           : presentation && (o.format === "pdf" || o.format === "svg")
             ? "The presentation is an image (textures and shadows) at the resolution below; the frame, title and scale bar stay vector."

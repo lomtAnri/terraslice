@@ -7,7 +7,7 @@ import { ownedProject } from "@/lib/server/projects";
 
 export const dynamic = "force-dynamic";
 
-const FORMAT = z.enum(["dxf2d", "dxf3d", "svg", "pdf", "stl", "obj", "ifc", "geojson", "section-dxf", "section-svg", "section-pdf", "section-csv", "insolation-pdf", "insolation-png", "insolation-jpg", "insolation-svg", "analysis-pdf", "analysis-png", "analysis-jpg", "analysis-svg", "plan-png", "plan-jpg", "plan-pdf", "plan-svg"]);
+const FORMAT = z.enum(["dxf2d", "dxf3d", "svg", "pdf", "stl", "obj", "ifc", "geojson", "section-dxf", "section-svg", "section-pdf", "section-csv", "insolation-pdf", "insolation-png", "insolation-jpg", "insolation-svg", "analysis-pdf", "analysis-png", "analysis-jpg", "analysis-svg", "plan-png", "plan-jpg", "plan-pdf", "plan-svg", "plan-dxf"]);
 
 export const GET = route(async (req) => {
   const { user } = await requireApiUser();

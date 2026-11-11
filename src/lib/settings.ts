@@ -1,3 +1,4 @@
+import { buildingEditSchema, cleanEdits, MAX_BUILDING_EDITS } from "./geo/building-style";
 import { z } from "zod";
 import { DEFAULT_PLAN, normalizePlan, planSchema } from "./plan/model";
 
@@ -5,13 +6,16 @@ export const MAX_AREA_KM2 = 150;
 export const MAX_SIDE_M = 15_000;
 /** smallest circle for the analysis diagrams (metres) */
 export const MIN_RADIUS = 25;
-export const DIAGRAM_KINDS = ["figure", "streets", "landuse", "heights", "use", "age", "walk", "noise", "shadow", "wind", "elevation", "slope", "aspect", "sketch"] as const;
+export const DIAGRAM_KINDS = ["figure", "streets", "landuse", "heights", "use", "age", "walk", "noise", "shadow", "sunhours", "wind", "elevation", "slope", "aspect", "sketch"] as const;
 /** names of the same planning rules per country (see lib/geo/parcel.ts) */
 export const RULE_PRESET_IDS = ["generic", "georgia", "us", "uk", "germany", "france", "japan", "korea", "china", "india"] as const;
 export type RulePresetId = (typeof RULE_PRESET_IDS)[number];
 /** the diagrams on the all-in-one sheet by default */
 export const DEFAULT_SHEET_KINDS: DiagramKind[] = ["figure", "streets", "landuse", "heights", "walk", "noise", "shadow", "sketch"];
 export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+/** sun hours: the days averaged (see lib/geo/sunlight.ts) */
+export const SUN_PERIODS = ["day", "year", "octmar", "aprsep"] as const;
+export type SunPeriod = (typeof SUN_PERIODS)[number];
 export const MIN_SIDE_M = 50;
 export const MAX_SECTIONS = 12;
 
@@ -59,6 +63,8 @@ export type Layers = z.infer<typeof layersSchema>;
 
 /** Imported files kept with a project, and the stored size of each. */
 export const MAX_IMPORTS = 20;
+/** files a project can keep: imported files plus pictures placed in the plan */
+export const MAX_PROJECT_FILES = 50;
 export const MAX_STORED_FILE_BYTES = 60 * 1024 * 1024;
 export const MAX_PROJECT_FILE_BYTES = 200 * 1024 * 1024;
 
@@ -105,6 +111,8 @@ export const settingsSchema = z.object({
   buildings: z.object({
     defaultHeight: z.number().min(1).max(300),
     levelHeight: z.number().min(2).max(10),
+    /** corrections made on the map, by building id (see lib/geo/building-style.ts) */
+    edits: z.record(z.string().max(80), buildingEditSchema).refine((o) => Object.keys(o).length <= MAX_BUILDING_EDITS, "Too many building edits."),
   }),
   output: z.object({
     crs: z.enum(["local-sw", "local-center", "utm"]),
@@ -171,6 +179,10 @@ export const settingsSchema = z.object({
     shadowDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     shadowTime: z.string().regex(/^(noon|([01]\d|2[0-3]):[0-5]\d)$/),
     shadowExtra: z.boolean(),
+    /** sun hours: the period averaged, the hours that count as "enough sun" and whether tree crowns shade */
+    sunPeriod: z.enum(SUN_PERIODS),
+    sunMin: z.number().min(0.5).max(12),
+    sunTrees: z.boolean(),
     sketchView: z.enum(["nw", "ne", "se", "sw"]),
     /** wind rose: the months counted */
     windSeason: z.enum(["year", "djf", "mam", "jja", "son"]),
@@ -233,7 +245,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   contours: { interval: 1, indexEvery: 5, smoothing: 1, labels: true },
   terrain: { resolution: 5, exaggeration: 1, baseThickness: 10 },
-  buildings: { defaultHeight: 7, levelHeight: 3 },
+  buildings: { defaultHeight: 7, levelHeight: 3, edits: {} },
   output: { crs: "local-sw", formats: ["dxf2d", "pdf"], paper: "A3", orientation: "auto", scale: null, upAxis: "z", printWidthMm: 200 },
   sun: {
     dates: [], time: "noon", view: "nw", paper: "A3", formats: ["pdf"],
@@ -247,7 +259,7 @@ export const DEFAULT_SETTINGS: Settings = {
   plan: DEFAULT_PLAN,
   analysis: {
     kind: "figure", shape: "circle", radius: null, walkSpeed: 4.8, walkMinutes: null,
-    shadowDate: null, shadowTime: "noon", shadowExtra: true, sketchView: "sw", windSeason: "year",
+    shadowDate: null, shadowTime: "noon", shadowExtra: true, sunPeriod: "day", sunMin: 2, sunTrees: true, sketchView: "sw", windSeason: "year",
     scope: "one", sheetKinds: ["figure", "streets", "landuse", "heights", "walk", "noise", "shadow", "sketch"], paper: "A3", formats: ["pdf"],
   },
 };
@@ -283,7 +295,7 @@ export function normalizeSettings(input: unknown): Settings {
     layers: { ...DEFAULT_SETTINGS.layers, ...(src.layers || {}) },
     contours: { ...DEFAULT_SETTINGS.contours, ...(src.contours || {}) },
     terrain: { ...DEFAULT_SETTINGS.terrain, ...(src.terrain || {}) },
-    buildings: { ...DEFAULT_SETTINGS.buildings, ...(src.buildings || {}) },
+    buildings: { ...DEFAULT_SETTINGS.buildings, ...(src.buildings || {}), edits: cleanEdits(src.buildings?.edits) },
     output: { ...DEFAULT_SETTINGS.output, ...(src.output || {}) } as Settings["output"],
     sun: { ...DEFAULT_SETTINGS.sun, ...(src.sun || {}), layers: { ...DEFAULT_SETTINGS.sun.layers, ...(src.sun?.layers || {}) } } as Settings["sun"],
     analysis: { ...DEFAULT_SETTINGS.analysis, ...(src.analysis || {}) } as Settings["analysis"],

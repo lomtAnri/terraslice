@@ -39,7 +39,7 @@ export const SOLUTIONS: Solution[] = [
     description: "Site analysis with GIS data but without a GIS: OpenStreetMap layers, terrain, land cover and your own DXF, KML, GeoJSON or shapefiles, with coordinate systems handled for you.",
     intro: "Terraslice gives architects and landscape designers the GIS layers they need around a site without setting up QGIS: open data, your own files and the coordinate systems in one place.",
     points: [
-      ["Open data", "OpenStreetMap buildings, roads, railways, water and vegetation; ESA WorldCover tree cover; terrain from Terrain Tiles on AWS."],
+      ["Open data", "OpenStreetMap buildings, roads, railways, water and vegetation; ESA WorldCover tree cover; terrain from Mapterhorn (Copernicus GLO-30 and national models)."],
       ["Your files", "Import DXF, GeoJSON, KML, KMZ and shapefiles. Choose WGS 84, a UTM zone, an EPSG code or a proj4 string; the system is guessed from the file first."],
       ["Measurements", "Distance, path length, area and perimeter on the map; parcel sides, angles and the direction each side faces."],
       ["Back to GIS", "Export GeoJSON in WGS 84, or DXF and IFC in UTM, so the work goes back into QGIS or ArcGIS."],
@@ -116,11 +116,12 @@ export const SOLUTIONS: Solution[] = [
     points: [
       ["3D shadows", "Terrain, buildings, trees and bridges lit by the real sun at any date and time."],
       ["Plan diagram", "Shadows on level ground at a chosen time, with lighter shadows 3 hours either side."],
+      ["Sun hours", "Hours of direct sun on the ground for a day or averaged over the year, with shadows from terrain, buildings and trees, and the share of open ground over your threshold."],
       ["Your proposal", "Buildings drawn in the site plan editor cast shadows in the presentation view from a chosen sun."],
       ["Sheets", "Insolation sheets and analysis diagrams ready to print."],
     ],
     steps: ["Generate the preview.", "Use Sun for 3D shadows, or Analysis for the shadow diagram.", "Choose the dates that matter (often the winter solstice).", "Download the sheet."],
-    limits: "The analysis diagram assumes level ground for shadow lengths; the 3D view includes terrain. Building heights are as mapped in OpenStreetMap.",
+    limits: "The shadow diagram assumes level ground for shadow lengths; the sun hours diagram and the 3D view include terrain. Sun hours are clear-sky figures (no cloud). Building heights are as mapped in OpenStreetMap.",
     guide: "/help#sun",
   },
   {

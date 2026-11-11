@@ -62,7 +62,36 @@ export interface ParcelAnalysis {
   frontFound: boolean;
   limits: ParcelLimits;
   existing: { count: number; footprint: number; floorArea: number; coverage: number; far: number; mappedShare: number } | null;
-  terrain: { min: number; max: number; slope: number } | null;
+  terrain: { min: number; max: number; slope: number; earthworks: { parcel: Earthworks | null; buildable: Earthworks | null } } | null;
+}
+
+/** Levelling an area to one flat platform at the height where cut and fill balance. */
+export interface Earthworks { area: number; level: number; cut: number; fill: number }
+
+/**
+ * Cut and fill to level polygons (with holes) to one platform: at `level`, or by default at the
+ * height that balances them (the mean ground height). Sampled on a grid of about 2500 points,
+ * from the elevation model, so it is an early estimate, not a survey quantity.
+ */
+export function earthworks(polys: XY[][][], heightAt: (x: number, y: number) => number, level?: number): Earthworks | null {
+  const all = polys.flatMap((p) => p[0] ?? []);
+  if (all.length < 3) return null;
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const step = Math.max(0.5, Math.sqrt(((x1 - x0) * (y1 - y0)) / 2500));
+  const inRing = (r: XY[], x: number, y: number) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const zs: number[] = [];
+  for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step) {
+    if (!polys.some((p) => inRing(p[0], x, y) && !p.slice(1).some((h) => inRing(h, x, y)))) continue;
+    const z = heightAt(x, y);
+    if (Number.isFinite(z)) zs.push(z);
+  }
+  if (!zs.length) return null;
+  const cellA = step * step;
+  const L = level ?? zs.reduce((a, z) => a + z, 0) / zs.length;
+  let cut = 0, fill = 0;
+  for (const z of zs) { if (z > L) cut += (z - L) * cellA; else fill += (L - z) * cellA; }
+  return { area: zs.length * cellA, level: L, cut, fill };
 }
 
 export interface ParcelLimits {
@@ -272,7 +301,10 @@ export function analyzeParcel(ringIn: XY[], o: AnalyzeOptions, ctx: ParcelContex
       const gx = (ctx.heightAt(x + h, y) - ctx.heightAt(x - h, y)) / (2 * h), gy = (ctx.heightAt(x, y + h) - ctx.heightAt(x, y - h)) / (2 * h);
       slopeSum += Math.hypot(gx, gy); k++;
     }
-    if (k) terrain = { min: lo, max: hi, slope: (slopeSum / k) * 100 };
+    if (k) terrain = {
+      min: lo, max: hi, slope: (slopeSum / k) * 100,
+      earthworks: { parcel: earthworks([[ring]], ctx.heightAt), buildable: buildable.length ? earthworks(buildable, ctx.heightAt) : null },
+    };
   }
   return { area, perimeter: edges.reduce((s, e) => s + e.length, 0), edges, angles, centroid: [cx, cy], valid: n >= 3 && isSimple(ring), buildable, buildableArea: bArea, frontFound, limits, existing, terrain };
 }

@@ -34,7 +34,7 @@ export interface CardInfo {
 }
 
 const INK = "#1d1f23", GREY = "#5b6068", FAINT = "#8a8f96";
-const ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL) · Terrain Tiles · Terraslice";
+const ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL) · Elevation © Mapterhorn, Copernicus · Terraslice";
 /** context ring: faded map from the circle out to this multiple of the radius */
 const RING = 1.25;
 

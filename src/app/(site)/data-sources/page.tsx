@@ -11,13 +11,13 @@ export default function DataSourcesPage() {
   return (
     <Prose title="Data sources and accuracy" intro="Terraslice combines open global datasets so it works the same way everywhere. Here is exactly what goes into your drawings, and what it can and cannot tell you.">
       <h2 id="elevation">Elevation</h2>
-      <p>Terrain comes from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles on AWS</a>, an open dataset originally assembled by Mapzen. It merges several sources and uses the best one available for each place:</p>
+      <p>Terrain comes from <a href="https://mapterhorn.com" target="_blank" rel="noopener">Mapterhorn</a>, an open terrain tile set that uses the best open elevation model available for each place:</p>
       <ul>
-        <li><strong>SRTM</strong> (about 30 m) for most land between 60° N and 56° S.</li>
-        <li><strong>National elevation models</strong> where they are open — for example the USGS 3DEP data in the United States (down to 3 m) and national datasets in Austria, Canada, Mexico, Norway, Australia and New Zealand.</li>
-        <li><strong>GMTED2010 and ETOPO1</strong> for coarse coverage and the sea floor.</li>
+        <li><strong>Copernicus GLO-30</strong> (about 30 m) everywhere on land — a newer and more accurate global model than SRTM.</li>
+        <li><strong>National elevation models</strong> where they are open — more than a hundred of them, in much of Europe, North America, Japan, Taiwan and elsewhere, down to about 1 m. The <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">full list</a> is on the Mapterhorn site.</li>
       </ul>
-      <p>Terraslice reads the tiles at up to zoom 15 (roughly 3–5 m pixels at mid latitudes) and interpolates between source samples. Smoothing is applied before contouring so that the 30 m grid does not show as stair-steps.</p>
+      <p>If Mapterhorn does not answer, Terraslice falls back to <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles on AWS</a> (SRTM and national data, assembled by Mapzen). Empty patches in any tile are rebuilt from coarser data rather than shown as holes, and you are told when that happens.</p>
+      <p>Terraslice reads the tiles at up to zoom 15 and interpolates between source samples. Smoothing is applied before contouring so that a 30 m grid does not show as stair-steps. Both Copernicus GLO-30 and SRTM are surface models: in dense forest and cities the ground can read several metres high.</p>
 
       <h2 id="accuracy">What the accuracy means for your project</h2>
       <ul>
@@ -50,7 +50,8 @@ export default function DataSourcesPage() {
         <thead><tr><th>Data</th><th>Licence</th><th>What you need to do</th></tr></thead>
         <tbody>
           <tr><td>OpenStreetMap layers</td><td>ODbL 1.0</td><td>Credit “© OpenStreetMap contributors” on drawings you publish. Every export already includes the credit.</td></tr>
-          <tr><td>Terrain Tiles</td><td>Mixed open licences (public domain and attribution)</td><td>Credit “Terrain Tiles on AWS / Mapzen” where practical.</td></tr>
+          <tr><td>Mapterhorn elevation</td><td>Open licences of each source (Copernicus full, free and open licence; CC BY and government open data licences)</td><td>Credit “© Mapterhorn” and “Copernicus GLO-30 © DLR e.V., Airbus Defence and Space, provided under COPERNICUS by the European Union and ESA”. Exports already include the credit.</td></tr>
+          <tr><td>Terrain Tiles (fallback)</td><td>Mixed open licences (public domain and attribution)</td><td>Credit “Terrain Tiles on AWS / Mapzen” where practical.</td></tr>
           <tr><td>ESA WorldCover 2021</td><td>CC BY 4.0</td><td>Credit “© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)”. Exports already include a credit.</td></tr>
           <tr><td>Sentinel-2 cloudless 2016</td><td>CC BY 4.0</td><td>Only shown on screen; it is not part of exports.</td></tr>
         </tbody>

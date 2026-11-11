@@ -193,7 +193,7 @@ test.describe("studio", () => {
     // figure-ground first, with a radius chosen from the area
     await drawn("figure");
     await expect(panel.getByLabel("Radius in metres")).toHaveValue(/^\d+$/);
-    for (const name of ["Figure-ground", "Streets and green", "Land use", "Building heights", "Building use", "Building age", "Walking distance", "Road noise", "Shadows", "Wind", "Elevation", "Slope", "Aspect", "3D sketch"]) await expect(panel.getByRole("radio", { name })).toBeVisible();
+    for (const name of ["Figure-ground", "Streets and green", "Land use", "Building heights", "Building use", "Building age", "Walking distance", "Road noise", "Shadows", "Sun hours", "Wind", "Elevation", "Slope", "Aspect", "3D sketch"]) await expect(panel.getByRole("radio", { name })).toBeVisible();
     // site figures inside the frame
     await expect(panel.getByTestId("site-figures")).toContainText(/Site coverage\s*[\d.]+ %/);
     await expect(panel.getByTestId("site-figures")).toContainText(/Floor area ratio\s*[\d.]+/);
@@ -216,6 +216,16 @@ test.describe("studio", () => {
     await panel.getByRole("button", { name: /^Dec \d+/ }).click();
     await expect(panel.getByText(/December 2\d · \d\d:\d\d \(solar noon\), \d\d:\d\d, \d\d:\d\d/)).toBeVisible();
     await drawn("shadow");
+    // hours of direct sun on that day, then averaged over the year
+    await panel.getByRole("radio", { name: "Sun hours" }).click();
+    await drawn("sunhours");
+    const cardText = () => card.evaluate(async (img) => (await fetch((img as HTMLImageElement).src)).text()).then((t) => t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+    const sunText = await cardText();
+    expect(sunText).toMatch(/December 2\d, \d{4}\. Open ground gets/);
+    expect(sunText).toContain("Under tree crowns");
+    await panel.getByLabel("Sun hours period").selectOption("year");
+    await panel.getByLabel("Hours of sun that count as enough").fill("4");
+    await expect.poll(cardText, { timeout: 60_000 }).toMatch(/Average over the year \d{4}\. .* at least 4 h\./);
     // a wind rose from the (stand-in) weather records, for the whole year and for winter
     await panel.getByRole("radio", { name: "Wind" }).click();
     await expect(panel.getByTestId("wind-status")).toContainText(/Records for \d{4}–\d{4}/, { timeout: 30_000 });
@@ -371,6 +381,7 @@ test.describe("studio", () => {
     await expect(size).toContainText(/Area\s*[\d,.]+ m²/);
     await expect(size).toContainText(/Corners\s*4/);
     await expect(size).toContainText(/Average slope\s*[\d.]+ %/);
+    await expect(panel.getByTestId("parcel-earthworks")).toContainText(/Whole parcel: cut = fill\s*[\d,]+ m³/);
     await expect(panel.getByTestId("parcel-sides").locator("tbody tr")).toHaveCount(4);
     // the rules, named the Georgian way, then the German way
     await panel.getByLabel("Rule names").selectOption("georgia");

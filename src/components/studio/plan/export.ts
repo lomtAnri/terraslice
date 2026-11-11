@@ -1,8 +1,9 @@
 import { canvasJpeg, canvasPng, slug } from "@/lib/client/paper";
+import type { LngLat } from "@/lib/geo/types";
 import type { Box, Plan } from "@/lib/plan/model";
 import { maxRasterDpi, mmPerMetre, sheetContent, sheetGeometry, type SheetGeometry } from "@/lib/plan/sheet";
 import { drawPresentation, type PresentExtras, type PresentScene, type UnderlayGroup, type UnderText } from "./render";
-import { applyOmit, chromeLayer, drawingLayers, paintCanvas, toPdf, toSvg, type SheetText, type VDoc, type VLayer } from "./vector";
+import { applyOmit, chromeLayer, drawingLayers, paintCanvas, toPdf, toSvg, type AssetLookup, type SheetText, type VDoc, type VLayer } from "./vector";
 
 /**
  * The site plan on a sheet. The drawing view is vector in PDF and SVG (paths in true millimetres,
@@ -25,6 +26,10 @@ export interface SheetInput {
   crs: string;
   /** OpenStreetMap layers are on the sheet */
   osm: boolean;
+  /** pictures placed in the plan */
+  assets?: AssetLookup;
+  /** where the plan's origin is on the map (DXF in UTM), or null */
+  origin?: LngLat | null;
 }
 
 export interface SheetFile {
@@ -37,6 +42,8 @@ export interface SheetFile {
   /** the dpi asked for was more than the browser can draw at this size */
   dpiCapped: boolean;
   fits: boolean;
+  /** DXF: the coordinate system of the file */
+  crs?: string;
 }
 
 function canvas(w: number, h: number) {
@@ -63,6 +70,13 @@ export async function renderPlanSheet(inp: SheetInput): Promise<SheetFile> {
   const text: SheetText = { title: inp.title || "Site plan", site: inp.site, crs: inp.crs, number: o.number, date: new Date().toISOString().slice(0, 10), osm: inp.osm, vector: !presentation };
   const done = (name: string, mime: string, data: Uint8Array, dpi: number | null, dpiCapped: boolean): SheetFile => ({ name, mime, data, scale: g.scale, dpi, dpiCapped, fits: g.fits });
 
+  if (o.format === "dxf") {
+    // the drawing itself in real-world metres, not a sheet
+    const { planToDxf } = await import("./plan-dxf");
+    const d = planToDxf(f.plan, f.groups, f.texts, inp.origin ?? null, text.title);
+    return { ...done(`${base}.dxf`, "application/dxf", d.data, null, false), scale: 1, fits: true, crs: d.crs };
+  }
+
   if (o.format === "pdf" || o.format === "svg") {
     const layers: VLayer[] = [];
     let dpi: number | null = null, capped = false;
@@ -72,7 +86,7 @@ export async function renderPlanSheet(inp: SheetInput): Promise<SheetFile> {
       const c = presentationRaster(g, dpi, f.plan, f.scene, f.extras);
       const jpg = await canvasJpeg(c, o.format === "pdf" ? 0.92 : o.jpegQuality);
       layers.push({ id: "presentation", name: "Presentation (image)", items: [{ t: "image", x: g.frame.x, y: g.frame.y, w: g.frame.w, h: g.frame.h, data: jpg, mime: "image/jpeg" }] });
-    } else layers.push(...drawingLayers(g, f.plan, f.groups, f.texts));
+    } else layers.push(...drawingLayers(g, f.plan, f.groups, f.texts, inp.assets));
     layers.push(chromeLayer(g, text));
     const doc: VDoc = { W: g.W, H: g.H, title: `${text.title} - site plan`, background: "#ffffff", layers };
     if (o.format === "pdf") return done(`${base}.pdf`, "application/pdf", await toPdf(doc), dpi, capped);
@@ -88,7 +102,7 @@ export async function renderPlanSheet(inp: SheetInput): Promise<SheetFile> {
   const transparent = o.format === "png" && o.transparent;
   if (!transparent) { pg.fillStyle = "#ffffff"; pg.fillRect(0, 0, page.width, page.height); }
   if (presentation) pg.drawImage(presentationRaster(g, dpi, f.plan, f.scene, f.extras), Math.round(g.frame.x * pxmm), Math.round(g.frame.y * pxmm));
-  const vector: VDoc = { W: g.W, H: g.H, title: text.title, background: null, layers: [...(presentation ? [] : drawingLayers(g, f.plan, f.groups, f.texts)), chromeLayer(g, text)] };
+  const vector: VDoc = { W: g.W, H: g.H, title: text.title, background: null, layers: [...(presentation ? [] : drawingLayers(g, f.plan, f.groups, f.texts, inp.assets)), chromeLayer(g, text)] };
   paintCanvas(pg, vector, pxmm);
   if (o.format === "png") return done(`${base}.png`, "image/png", await canvasPng(page), dpi, o.dpi > max);
   return done(`${base}.jpg`, "image/jpeg", await canvasJpeg(page, o.jpegQuality), dpi, o.dpi > max);

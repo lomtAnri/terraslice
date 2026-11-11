@@ -13,3 +13,8 @@ const outDir = join(root, "public/vendor");
 mkdirSync(outDir, { recursive: true });
 copyFileSync(src, join(outDir, "maplibre-gl-worker.mjs"));
 console.log(`copied maplibre-gl-worker.mjs (v${pkg.version}) to public/vendor`);
+
+// pdf.js renders PDF pages in a worker of its own; serve it from our origin too
+const pdfPkg = JSON.parse(readFileSync(join(root, "node_modules/pdfjs-dist/package.json"), "utf8"));
+copyFileSync(join(root, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"), join(outDir, "pdf.worker.min.mjs"));
+console.log(`copied pdf.worker.min.mjs (v${pdfPkg.version}) to public/vendor`);

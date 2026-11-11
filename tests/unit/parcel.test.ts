@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeParcel, buildableArea, cleanRing, fmtArea, fmtLength, fromShown, isSimple, RULE_PRESETS, toShown, type AnalyzeOptions } from "@/lib/geo/parcel";
+import { analyzeParcel, buildableArea, earthworks, cleanRing, fmtArea, fmtLength, fromShown, isSimple, RULE_PRESETS, toShown, type AnalyzeOptions } from "@/lib/geo/parcel";
 import type { XY } from "@/lib/geo/types";
 
 const NO_RULES = { coverage: null, far: null, green: null, maxHeight: null, maxFloors: null };
@@ -86,6 +86,20 @@ describe("parcel geometry", () => {
     expect(p.existing!.floorArea).toBeCloseTo(100, 3);
     expect(p.terrain!.slope).toBeCloseTo(10, 3);
     expect(p.terrain!.max - p.terrain!.min).toBeGreaterThan(2.5);
+    // levelling the 30 × 20 m parcel on a 10 % slope: platform at the mean height, half the wedge cut and moved
+    const e = p.terrain!.earthworks.parcel!;
+    expect(e.level).toBeCloseTo(501.5, 1);
+    expect(e.area).toBeCloseTo(600, -1);
+    expect(e.cut).toBeGreaterThan(215);
+    expect(e.cut).toBeLessThan(235);
+    expect(Math.abs(e.cut - e.fill)).toBeLessThan(1);
+  });
+
+  it("works out cut and fill to a chosen level", () => {
+    const e = earthworks([[RECT]], () => 100, 99)!;
+    expect(e.cut).toBeCloseTo(600, 0);
+    expect(e.fill).toBe(0);
+    expect(earthworks([[[[0, 0], [1, 0]]]], () => 0)).toBeNull();
   });
 });
 

@@ -41,7 +41,7 @@ export function roadStyle(cls: string): StyleKey {
 }
 
 export const ATTRIBUTION =
-  "Elevation: Terrain Tiles on AWS (Mapzen; SRTM, GMTED, NED, ETOPO1 and national datasets). Map data © OpenStreetMap contributors, ODbL. Tree cover © ESA WorldCover 2021, CC BY 4.0.";
+  "Elevation: Mapterhorn (Copernicus GLO-30 © DLR e.V., Airbus Defence and Space, provided under COPERNICUS by the EU and ESA; national models) and Terrain Tiles on AWS. Map data © OpenStreetMap contributors, ODbL. Tree cover © ESA WorldCover 2021, CC BY 4.0.";
 
 export const PAPER_MM: Record<string, [number, number]> = {
   A4: [210, 297],

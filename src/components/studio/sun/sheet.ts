@@ -52,7 +52,7 @@ export async function buildSheet(inp: SheetInput): Promise<{ W: number; H: numbe
   prims.push({ t: "text", x: M, y: M + 9 * k, s: "Insolation", size: 9 * k, color: "#1d1f23", bold: false });
   const shadowNote = inp.time === "noon" ? "sun and shadows at solar noon" : `sun and shadows at ${inp.time}`;
   prims.push({ t: "text", x: M, y: M + 15.5 * k, s: `${inp.title} · ${inp.lat.toFixed(5)}, ${inp.lng.toFixed(5)} · times in ${inp.tz} (${utcLabel(instant0, inp.tz)}) · ${shadowNote}`, size: 3 * k, color: "#5b6068" });
-  prims.push({ t: "text", x: W - M, y: H - M + 4 * k, s: "Sun positions: NOAA solar calculator · Map data © OpenStreetMap contributors (ODbL) · Terrain Tiles · Terraslice", size: 2.2 * k, color: "#8a8f96", align: "right" });
+  prims.push({ t: "text", x: W - M, y: H - M + 4 * k, s: "Sun positions: NOAA solar calculator · Map data © OpenStreetMap contributors (ODbL) · Elevation © Mapterhorn, Copernicus · Terraslice", size: 2.2 * k, color: "#8a8f96", align: "right" });
 
   const n = inp.dates.length;
   const cols = n === 1 ? 1 : 2, rows = n <= 2 ? 1 : 2;

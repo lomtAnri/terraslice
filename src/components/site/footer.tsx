@@ -30,7 +30,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>© {new Date().getFullYear()} Terraslice. Map data © OpenStreetMap contributors (ODbL). Elevation: Terrain Tiles on AWS.</p>
+          <p>© {new Date().getFullYear()} Terraslice. Map data © OpenStreetMap contributors (ODbL). Elevation: Mapterhorn (Copernicus GLO-30 and national models) and Terrain Tiles on AWS.</p>
           <p>Made for architects, landscape designers and planners.</p>
         </div>
       </div>

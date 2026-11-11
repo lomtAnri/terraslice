@@ -168,7 +168,7 @@ export function readme(ctx: ExportContext, files: ExportFile[]): ExportFile {
     "This data is for context and early design. It does not replace a site survey.",
     "",
     "Licences: map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL),",
-    "https://www.openstreetmap.org/copyright. Terrain Tiles: https://registry.opendata.aws/terrain-tiles/",
+    "https://www.openstreetmap.org/copyright. Elevation: Mapterhorn https://mapterhorn.com/attribution (Copernicus GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; national models as listed there), fallback Terrain Tiles https://registry.opendata.aws/terrain-tiles/",
   ];
   return { name: "README.txt", mime: MIME.txt, data: strToU8(lines.join("\n") + "\n") };
 }
