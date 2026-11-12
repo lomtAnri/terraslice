@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import type { PublicUser } from "@/lib/auth/types";
 import { decodeCover, type CoverGrid } from "@/lib/geo/landcover";
 import { api, ApiError } from "@/lib/client/api";
+import { loadGeodata } from "@/lib/client/geodata";
 import { loadOsmTiles } from "@/lib/client/osm-tiles";
 import { downloadBlob, Engine } from "@/lib/client/engine";
 import { DEM_URLS, type Basemap } from "@/lib/client/map-style";
@@ -124,6 +125,9 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   const [demInfo, setDemInfo] = useState<DemInfo | null>(null);
   const [osmStatus, setOsmStatus] = useState<Status>("idle");
   const [osmNote, setOsmNote] = useState("");
+  /** where the map layers of the current preview came from (own data, Overpass), for diagnostics */
+  const osmSource = useRef("");
+  const [mapSource, setMapSource] = useState("");
   const [buildStatus, setBuildStatus] = useState<Status>("idle");
   const [buildError, setBuildError] = useState("");
   const [dataKey, setDataKey] = useState<string | null>(null);
@@ -350,6 +354,18 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
    * busy server; if Overpass answers later, `later` brings its data so the preview can be upgraded.
    */
   const loadOsm = useCallback(async (a: Area): Promise<{ features: OsmFeature[] | null; note: string; ok: boolean; later?: Promise<OsmFeature[] | null> }> => {
+    // Terraslice's own map data (PMTiles in object storage) where a region covers the area
+    try {
+      const own = await loadGeodata(a);
+      if (own) {
+        osmSource.current = `own:${own.dataset.id}@${own.dataset.version}`;
+        return { features: own.features, ok: true, note: "" };
+      }
+    } catch (e) {
+      // a covering region that cannot be read: carry on with OpenStreetMap's servers
+      console.warn("[geodata] falling back to Overpass:", e instanceof Error ? e.message : e);
+    }
+    osmSource.current = "overpass";
     type Live = { ok: true; features: OsmFeature[]; truncated: boolean } | { ok: false; error: unknown };
     // tile by tile (small cacheable requests, retried, dense tiles split); a partial result is not used
     const tiles = (): Promise<Live> => loadOsmTiles(a).then(
@@ -364,6 +380,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     try {
       const r = await engine.current!.call({ type: "mvt", area: a, tileJson: process.env.NEXT_PUBLIC_VECTOR_TILEJSON || undefined });
       const count = r.count.toLocaleString("en-US");
+      osmSource.current = "vector-tiles";
       // features now live in the engine (null = nothing to send)
       if (first) return { features: null, ok: true, note: `Detailed OpenStreetMap data was unavailable, so simplified map tiles were used (${count} features; individually mapped trees are not included).` };
       return {
@@ -407,6 +424,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     await eng.call({ type: "features", features });
     if (dataKeyNow.current !== key) return;
     setOsmNote("");
+    osmSource.current = "overpass"; setMapSource("overpass");
     await rebuild(buildNow.current.settings);
     await computeProfiles(buildNow.current.sections, buildNow.current.settings);
     toast({ kind: "success", title: "Detailed map data loaded", body: "OpenStreetMap answered, so the preview now has building types, heights and trees from it." });
@@ -447,7 +465,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       if (osm.features) await eng.call({ type: "features", features: osm.features });
       await eng.call({ type: "cover", cover: land.cover });
       const note = [osm.note, land.ok ? "" : "Land cover data was unavailable, so trees come from OpenStreetMap woods and parks only."].filter(Boolean).join(" ");
-      setOsmStatus(osm.ok ? "ready" : "error");
+      setOsmStatus(osm.ok ? "ready" : "error"); setMapSource(osmSource.current);
       setOsmNote(note);
       if (note) toast({ kind: osm.ok ? "info" : "error", title: !osm.ok ? "Map layers unavailable" : osm.note ? "Map layers loaded with a fallback" : "Land cover unavailable", body: note });
       if (info.patchedTiles) toast({ kind: "info", title: "Elevation gaps filled", body: `The elevation source had empty patches in ${info.patchedTiles === 1 ? "one tile" : `${info.patchedTiles} tiles`} here. They were rebuilt from coarser elevation data, so the terrain there is less detailed.` });
@@ -470,7 +488,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     setOsmStatus("loading");
     const osm = await loadOsm(area);
     if (osm.features) await eng.call({ type: "features", features: osm.features });
-    setOsmStatus(osm.ok ? "ready" : "error");
+    setOsmStatus(osm.ok ? "ready" : "error"); setMapSource(osmSource.current);
     setOsmNote(osm.note);
     await rebuild(settings);
     await computeProfiles(sections, settings);
@@ -1494,7 +1512,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             <Button className="w-full" icon={busy ? undefined : ready ? <RefreshCw className="size-4" /> : <Play className="size-4" />} loading={busy} disabled={!area || busy} onClick={() => void generate()} variant={ready ? "outline" : "primary"}>
               {busy ? <>Working… <span className="tabular-nums" data-testid="progress-pct">{pct ?? 0}%</span></> : ready ? "Regenerate" : stale ? "Generate again" : "Generate preview"}
             </Button>
-            <p className={cn("mt-2 line-clamp-2 text-xs", buildStatus === "error" || demStatus === "error" ? "text-danger" : "text-muted")} aria-live="polite">{statusLine}</p>
+            <p className={cn("mt-2 line-clamp-2 text-xs", buildStatus === "error" || demStatus === "error" ? "text-danger" : "text-muted")} aria-live="polite" data-map-source={mapSource || undefined}>{statusLine}</p>
             {osmStatus === "error" && ready && <button type="button" onClick={() => void retryOsm()} className="mt-1 text-xs font-medium text-accent hover:underline">Retry map layers</button>}
             {osmNote && osmStatus === "ready" && <p className="mt-1 line-clamp-2 text-[11px] text-warning" title={osmNote}>{osmNote}</p>}
           </div>

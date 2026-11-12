@@ -37,14 +37,26 @@ let flakySeen = new Set();
 let overpassLog = [];
 
 let worldcoverMode = "ok";
+/** Terraslice's own map data: "off" (empty manifest), "on" (a test region over the site) */
+let geodataMode = "off";
 const server = createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const send = (status, body, type = "application/json") => { res.writeHead(status, { "content-type": type }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
   if (url.pathname === "/__mode") {
     if (url.searchParams.has("overpass")) { overpassMode = url.searchParams.get("overpass") || "ok"; flakySeen = new Set(); overpassLog = []; }
     if (url.searchParams.has("log")) return send(200, { overpassMode, queries: overpassLog });
+    if (url.searchParams.has("geodata")) geodataMode = url.searchParams.get("geodata") || "off";
     if (url.searchParams.has("worldcover")) worldcoverMode = url.searchParams.get("worldcover") || "ok";
     return send(200, { overpassMode, worldcoverMode });
+  }
+  if (url.pathname === "/geodata/manifest.json") {
+    // the archive itself is served to the browser by the test (https://geodata.test/…, with Range)
+    const datasets = geodataMode === "on" ? [{
+      id: "ge-tbilisi-test", name: "Tbilisi centre (test)", country: "GE", bbox: [44.765, 41.675, 44.835, 41.725],
+      url: "https://geodata.test/osm/ge-tbilisi-test/test.pmtiles", version: "test", built: "2026-11-13T00:00:00Z",
+      bytes: 1382, features: 14, tiles: 2, schema: 1, source: "test fixture", license: "ODbL-1.0", attribution: "© OpenStreetMap contributors",
+    }] : [];
+    return send(200, { version: 1, updated: "2026-11-13T00:00:00Z", datasets });
   }
   if (url.pathname === "/api/interpreter") {
     let body = "";

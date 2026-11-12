@@ -1,0 +1,14 @@
+{"type":"node","id":37,"lat":41.6952822,"lon":44.7986729,"tags":{"natural":"tree","height":"8"}}
+{"type":"node","id":38,"lat":41.6952822,"lon":44.7989736,"tags":{"natural":"tree","height":"9"}}
+{"type":"node","id":39,"lat":41.6952822,"lon":44.7992744,"tags":{"natural":"tree","height":"10"}}
+{"type":"node","id":40,"lat":41.6952822,"lon":44.7995752,"tags":{"natural":"tree","height":"11"}}
+{"type":"node","id":41,"lat":41.6952822,"lon":44.7998759,"tags":{"natural":"tree","height":"12"}}
+{"type":"way","id":1,"tags":{"building":"apartments","building:levels":"5","name":"Block A"},"geometry":[{"lat":41.6936203,"lon":44.8011391},{"lat":41.6936203,"lon":44.8016203},{"lat":41.6939347,"lon":44.8016203},{"lat":41.6939347,"lon":44.8011391},{"lat":41.6936203,"lon":44.8011391}]}
+{"type":"way","id":2,"tags":{"building":"house","start_date":"1905"},"geometry":[{"lat":41.6941593,"lon":44.8022218},{"lat":41.6941593,"lon":44.8024023},{"lat":41.6942671,"lon":44.8024023},{"lat":41.6942671,"lon":44.8022218},{"lat":41.6941593,"lon":44.8022218}]}
+{"type":"way","id":3,"tags":{"building":"yes","height":"18","amenity":"school"},"geometry":[{"lat":41.694339,"lon":44.8000564},{"lat":41.694339,"lon":44.8004173},{"lat":41.6946534,"lon":44.8004173},{"lat":41.6946534,"lon":44.8000564},{"lat":41.694339,"lon":44.8000564}]}
+{"type":"way","id":4,"tags":{"highway":"primary","name":"Rustaveli Avenue","lanes":"4"},"geometry":[{"lat":41.6938,"lon":44.7966879},{"lat":41.6940246,"lon":44.8015},{"lat":41.6940425,"lon":44.8031842}]}
+{"type":"way","id":41,"tags":{"highway":"primary","bridge":"yes","layer":"1"},"geometry":[{"lat":41.6940425,"lon":44.8031842},{"lat":41.6940515,"lon":44.8038459}]}
+{"type":"way","id":6,"tags":{"railway":"rail"},"geometry":[{"lat":41.6924525,"lon":44.7966879},{"lat":41.6925424,"lon":44.8063121}]}
+{"type":"way","id":7,"tags":{"waterway":"river","name":"Mtkvari"},"geometry":[{"lat":41.6902067,"lon":44.8033045},{"lat":41.6938,"lon":44.8035452},{"lat":41.6973933,"lon":44.8034248}]}
+{"type":"way","id":9,"tags":{"landuse":"forest"},"geometry":[{"lat":41.6914644,"lon":44.7981315},{"lat":41.6914644,"lon":44.7993345},{"lat":41.6922729,"lon":44.7993345},{"lat":41.6922729,"lon":44.7981315},{"lat":41.6914644,"lon":44.7981315}]}
+{"type":"relation","id":301,"tags":{"type":"multipolygon","leisure":"park","name":"Park"},"members":[{"type":"way","role":"outer","geometry":[{"lat":41.6951475,"lon":44.7984924},{"lat":41.6951475,"lon":44.7996955},{"lat":41.6960458,"lon":44.7996955},{"lat":41.6960458,"lon":44.7984924},{"lat":41.6951475,"lon":44.7984924}]},{"type":"way","role":"inner","geometry":[{"lat":41.695417,"lon":44.7988533},{"lat":41.695417,"lon":44.7990939},{"lat":41.6955966,"lon":44.7990939},{"lat":41.6955966,"lon":44.7988533},{"lat":41.695417,"lon":44.7988533}]}]}

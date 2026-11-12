@@ -1,0 +1,22 @@
+{
+  "$comment": "Regions built into Terraslice's own map data (PMTiles on R2). Add a country by adding its Geofabrik extract here; the monthly workflow builds every region listed under `build`.",
+  "build": ["ge-tbilisi-test"],
+  "regions": [
+    {
+      "id": "ge-tbilisi-test",
+      "name": "Tbilisi centre (test)",
+      "country": "GE",
+      "bbox": [44.765, 41.675, 44.835, 41.725],
+      "extract": "https://download.geofabrik.de/asia/georgia-latest.osm.pbf",
+      "source": "OpenStreetMap, Geofabrik extract of Georgia"
+    },
+    {
+      "id": "ge",
+      "name": "Georgia",
+      "country": "GE",
+      "bbox": [39.88, 41.04, 46.74, 43.59],
+      "extract": "https://download.geofabrik.de/asia/georgia-latest.osm.pbf",
+      "source": "OpenStreetMap, Geofabrik extract of Georgia"
+    }
+  ]
+}

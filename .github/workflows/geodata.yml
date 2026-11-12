@@ -1,0 +1,63 @@
+# Monthly rebuild of Terraslice's own map data (OpenStreetMap → PMTiles → public R2 bucket).
+# Secrets (repository settings → Secrets and variables → Actions):
+#   R2_ACCOUNT_ID, R2_GEODATA_ACCESS_KEY_ID, R2_GEODATA_SECRET_ACCESS_KEY  (an R2 token for the geodata bucket only)
+# Variables: GEODATA_PUBLIC_URL (public URL of the bucket), GEODATA_BUCKET (default terraslice-geodata)
+name: Geodata
+
+on:
+  schedule:
+    - cron: "37 3 3 * *" # the 3rd of every month, 03:37 UTC (Geofabrik extracts are daily)
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: "Region ids, comma-separated (empty: the build list in geodata/regions.json)"
+        required: false
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geodata
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_GEODATA_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_GEODATA_SECRET_ACCESS_KEY }}
+      GEODATA_BUCKET: ${{ vars.GEODATA_BUCKET || 'terraslice-geodata' }}
+      GEODATA_PUBLIC_URL: ${{ vars.GEODATA_PUBLIC_URL }}
+      REGIONS: ${{ inputs.regions }}
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "osmium>=4,<5"
+      - run: npm ci --ignore-scripts
+      - name: Check the pipeline on the test fixture
+        run: npx vitest run tests/unit/geodata.test.ts
+      - name: Build and publish
+        run: bash scripts/geodata/run.sh
+      - name: Keep the build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geodata-report
+          path: |
+            .geodata-work/*.log
+            .geodata-work/out/*.json
+            .geodata-work/manifest.json
+          if-no-files-found: ignore

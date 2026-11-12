@@ -50,6 +50,9 @@ export default defineConfig({
         THROTTLE_SCALE: "50",
         MAIL_DRIVER: "outbox",
         MAIL_OUTBOX_DIR: ".scratch/e2e-outbox",
+        // own map data: the manifest comes from the mock server (empty unless a test turns it on)
+        GEODATA_URL: "http://localhost:4010/geodata",
+        GEODATA_CACHE_SECONDS: "0",
         // object storage: a local S3-compatible server (e.g. `moto_server -p 5055`) when E2E_R2_ENDPOINT is set
         ...(process.env.E2E_R2_ENDPOINT
           ? {
