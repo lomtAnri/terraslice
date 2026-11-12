@@ -23,12 +23,15 @@ Without R2 settings everything keeps working as before: files are stored in the 
   {
     "AllowedOrigins": ["https://terraslice.vercel.app", "http://localhost:3000"],
     "AllowedMethods": ["GET", "PUT", "HEAD"],
-    "AllowedHeaders": ["content-type"],
+    "AllowedHeaders": ["content-type", "x-amz-meta-sha256"],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3600
   }
 ]
 ```
+
+   Every header the upload signs must be allowed here (the browser asks for them in the CORS
+   preflight): without `x-amz-meta-sha256` single-file uploads are blocked.
 
    (Or run `npx tsx scripts/r2-setup.ts` with a token that may edit bucket settings: it checks
    access and writes the same rules for `NEXT_PUBLIC_SITE_URL` + `R2_CORS_ORIGINS`.)

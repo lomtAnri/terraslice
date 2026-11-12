@@ -189,7 +189,7 @@ export class ObjectStore {
 
   /** Bucket CORS rules (S3 PutBucketCors), needed for browser uploads and downloads. */
   async putCors(origins: string[], maxAgeSeconds = 3600): Promise<void> {
-    const rule = `<CORSRule>${origins.map((o) => `<AllowedOrigin>${escapeXml(o)}</AllowedOrigin>`).join("")}<AllowedMethod>GET</AllowedMethod><AllowedMethod>PUT</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>content-type</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>${maxAgeSeconds}</MaxAgeSeconds></CORSRule>`;
+    const rule = `<CORSRule>${origins.map((o) => `<AllowedOrigin>${escapeXml(o)}</AllowedOrigin>`).join("")}<AllowedMethod>GET</AllowedMethod><AllowedMethod>PUT</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>content-type</AllowedHeader><AllowedHeader>x-amz-meta-sha256</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>${maxAgeSeconds}</MaxAgeSeconds></CORSRule>`;
     const body = `<CORSConfiguration>${rule}</CORSConfiguration>`;
     const { createHash } = await import("node:crypto");
     const md5 = createHash("md5").update(body).digest("base64");
