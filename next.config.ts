@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
 
+/** Extra origins the browser may connect to, e.g. a local S3-compatible server in tests (R2 itself is https:). */
+const extraConnect = (process.env.CSP_CONNECT_EXTRA ?? "").split(/[\s,]+/).filter((o) => /^https?:\/\/[\w.:-]+$/.test(o)).join(" ");
+
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
@@ -9,7 +12,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   // map tiles, elevation tiles, glyphs and sprites come from public HTTPS tile servers
-  "connect-src 'self' https: data: blob:",
+  `connect-src 'self' https: data: blob:${extraConnect ? ` ${extraConnect}` : ""}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "frame-ancestors 'none'",

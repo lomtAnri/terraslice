@@ -6,6 +6,8 @@ import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { destroySession, toPublic } from "@/lib/auth/session";
 import { requireApiUser } from "@/lib/server/auth";
 import { HttpError, json, readJson, route } from "@/lib/server/http";
+import { projectObjectKeys } from "@/lib/server/project-files";
+import { deleteObjects } from "@/lib/server/storage";
 import { emailChangedMail, sendMail } from "@/lib/server/mail";
 import { deleteAccountSchema, profileSchema } from "@/lib/validation";
 
@@ -48,7 +50,13 @@ export const DELETE = route(async (req) => {
   const { user } = await requireApiUser();
   const body = await readJson(req, deleteAccountSchema);
   if (!(await verifyPassword(body.password, user.passwordHash))) throw new HttpError(403, "That password is not correct.", { password: "That password is not correct" });
+  // stored files of every project go too (the database cascade does not reach the bucket)
+  const keys: string[] = [];
+  for (const pr of await db().select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.userId, user.id))) {
+    keys.push(...(await projectObjectKeys(pr.id, "all")));
+  }
   await db().delete(schema.users).where(eq(schema.users.id, user.id));
+  await deleteObjects(keys);
   await destroySession();
   return json({ ok: true });
 });

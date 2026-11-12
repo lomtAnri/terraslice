@@ -57,7 +57,12 @@ const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   fromDriver: (v) => (v instanceof Uint8Array ? v : new Uint8Array(v as ArrayBufferLike)),
 });
 
-/** Files imported into a project (DXF, GeoJSON, KML, shapefile zip), gzip-compressed as uploaded. */
+/**
+ * Files imported into a project (DXF, GeoJSON, KML, shapefile zip, plan images), gzip-compressed as
+ * uploaded. With object storage (R2) configured the bytes live in the bucket under `objectKey` and
+ * this row keeps only the metadata; older rows keep their bytes in `data` (also after they were
+ * copied to the bucket, until that copy is removed on purpose).
+ */
 export const projectFiles = pgTable(
   "project_files",
   {
@@ -68,10 +73,42 @@ export const projectFiles = pgTable(
     /** bytes before and after compression */
     size: integer("size").notNull(),
     stored: integer("stored").notNull(),
-    data: bytea("data").notNull(),
+    /** the compressed bytes when kept in the database; null for files that live only in object storage */
+    data: bytea("data"),
+    /** where the file is read from: "db" (the data column) or "r2" (objectKey in the bucket) */
+    storage: text("storage").$type<"db" | "r2">().notNull().default("db"),
+    objectKey: text("object_key"),
+    /** SHA-256 (hex) of the stored, compressed bytes */
+    sha256: text("sha256"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.id] })],
+);
+
+/**
+ * Uploads to object storage that the browser has started but not finished. The finished file only
+ * replaces the project's file once the object has been checked; stale entries are cleaned up.
+ */
+export const fileUploads = pgTable(
+  "file_uploads",
+  {
+    id: text("id").primaryKey(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    fileId: text("file_id").notNull(),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    stored: integer("stored").notNull(),
+    sha256: text("sha256").notNull(),
+    objectKey: text("object_key").notNull(),
+    /** the multipart upload id; null for a single PUT */
+    uploadId: text("upload_id"),
+    partSize: integer("part_size").notNull(),
+    parts: integer("parts").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("file_uploads_project_file_idx").on(t.projectId, t.fileId), index("file_uploads_expires_idx").on(t.expiresAt)],
 );
 
 export const exportsLog = pgTable(

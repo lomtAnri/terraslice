@@ -50,6 +50,14 @@ export default defineConfig({
         THROTTLE_SCALE: "50",
         MAIL_DRIVER: "outbox",
         MAIL_OUTBOX_DIR: ".scratch/e2e-outbox",
+        // object storage: a local S3-compatible server (e.g. `moto_server -p 5055`) when E2E_R2_ENDPOINT is set
+        ...(process.env.E2E_R2_ENDPOINT
+          ? {
+              R2_ENDPOINT: process.env.E2E_R2_ENDPOINT, R2_BUCKET: process.env.E2E_R2_BUCKET ?? "ts-test",
+              R2_ACCESS_KEY_ID: "test", R2_SECRET_ACCESS_KEY: "test",
+              STORAGE_SINGLE_PUT_MAX: String(5 * 1024 * 1024), STORAGE_PART_SIZE: String(5 * 1024 * 1024),
+            }
+          : {}),
       },
     },
   ],

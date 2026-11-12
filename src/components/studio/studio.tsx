@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import type { PublicUser } from "@/lib/auth/types";
 import { decodeCover, type CoverGrid } from "@/lib/geo/landcover";
 import { api, ApiError } from "@/lib/client/api";
+import { loadOsmTiles } from "@/lib/client/osm-tiles";
 import { downloadBlob, Engine } from "@/lib/client/engine";
 import { DEM_URLS, type Basemap } from "@/lib/client/map-style";
 import { cn } from "@/lib/cn";
@@ -66,7 +67,10 @@ type Status = "idle" | "loading" | "ready" | "error";
 const DRAFT_KEY = "terraslice:draft";
 /** imported files in longitude/latitude, per parsed file: reprojection is skipped while nothing changed */
 const PROJECTED = new WeakMap<ParsedFile, { key: string; out: ReturnType<typeof toLngLat> }>();
-const OSM_ALL = ["buildings", "roads", "railways", "waterways", "water", "vegetation", "trees", "landuse"] as const;
+/** How long to wait for Overpass before showing simplified map tiles instead. */
+const OSM_PATIENCE_MS = 20_000;
+/** Wait before the background second attempt at detailed map data. */
+const OSM_RETRY_MS = 15_000;
 const noop = () => () => {};
 
 interface Draft { name: string; area: Area | null; settings: Settings; sections: Section[]; placeName: string | null }
@@ -340,18 +344,44 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   }, [stage, endProgress]);
 
   /** OpenStreetMap layers: Overpass via our API, falling back to vector tiles read by the engine itself. */
-  const loadOsm = useCallback(async (a: Area): Promise<{ features: OsmFeature[] | null; note: string; ok: boolean }> => {
+  /**
+   * Map layers: detailed OpenStreetMap data from Overpass, or simplified vector tiles when Overpass
+   * fails or is slow. After OSM_PATIENCE_MS the tiles are used so the preview does not wait for a
+   * busy server; if Overpass answers later, `later` brings its data so the preview can be upgraded.
+   */
+  const loadOsm = useCallback(async (a: Area): Promise<{ features: OsmFeature[] | null; note: string; ok: boolean; later?: Promise<OsmFeature[] | null> }> => {
+    type Live = { ok: true; features: OsmFeature[]; truncated: boolean } | { ok: false; error: unknown };
+    // tile by tile (small cacheable requests, retried, dense tiles split); a partial result is not used
+    const tiles = (): Promise<Live> => loadOsmTiles(a).then(
+      (r) => (r.failed
+        ? { ok: false as const, error: new Error(r.failed === r.total ? (r.error ?? "Map layers could not be loaded.") : `${r.failed} of ${r.total} map tiles could not be loaded. ${r.error ?? ""}`.trim()) }
+        : { ok: true as const, features: r.features, truncated: r.truncated }),
+      (error: unknown) => ({ ok: false as const, error }));
+    const live = tiles();
+    const first = await Promise.race([live, new Promise<null>((r) => setTimeout(() => r(null), OSM_PATIENCE_MS))]);
+    const dense = "Very dense area: only the first 150,000 map features were included.";
+    if (first?.ok) return { features: first.features, ok: true, note: first.truncated ? dense : "" };
     try {
-      const r = await api<{ features: OsmFeature[]; source: string; truncated: boolean }>("/api/osm", { body: { area: a, layers: OSM_ALL } });
-      return { features: r.features, ok: true, note: r.truncated ? "Very dense area: only the first 150,000 map features were included." : "" };
-    } catch (e) {
-      try {
-        const r = await engine.current!.call({ type: "mvt", area: a, tileJson: process.env.NEXT_PUBLIC_VECTOR_TILEJSON || undefined });
-        // features now live in the engine (null = nothing to send)
-        return { features: null, ok: true, note: `Detailed OpenStreetMap data was unavailable, so simplified map tiles were used (${r.count.toLocaleString("en-US")} features; individually mapped trees are not included).` };
-      } catch {
-        return { features: [], ok: false, note: e instanceof Error ? e.message : "Map layers could not be loaded." };
-      }
+      const r = await engine.current!.call({ type: "mvt", area: a, tileJson: process.env.NEXT_PUBLIC_VECTOR_TILEJSON || undefined });
+      const count = r.count.toLocaleString("en-US");
+      // features now live in the engine (null = nothing to send)
+      if (first) return { features: null, ok: true, note: `Detailed OpenStreetMap data was unavailable, so simplified map tiles were used (${count} features; individually mapped trees are not included).` };
+      return {
+        features: null, ok: true,
+        note: `OpenStreetMap is slow to answer, so simplified map tiles are shown for now (${count} features). The preview updates by itself if the detailed data arrives.`,
+        // one more pass if it fails: tiles that did load are cached, so only the missing ones are asked again
+        later: live.then(async (l) => {
+          if (l.ok) return l.features;
+          await new Promise((r) => setTimeout(r, OSM_RETRY_MS));
+          const again = await tiles();
+          return again.ok ? again.features : null;
+        }),
+      };
+    } catch {
+      // no tiles either: wait for Overpass after all
+      const l = first ?? (await live);
+      if (l.ok) return { features: l.features, ok: true, note: l.truncated ? dense : "" };
+      return { features: [], ok: false, note: l.error instanceof Error ? l.error.message : "Map layers could not be loaded." };
     }
   }, []);
 
@@ -364,6 +394,23 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       return { cover: null, ok: false };
     }
   }, []);
+
+  // the data the preview was generated for, and the latest settings and sections, for late map data
+  const dataKeyNow = useRef<string | null>(null);
+  const buildNow = useRef({ settings, sections });
+  useEffect(() => { buildNow.current = { settings, sections }; });
+  /** Detailed OSM data that arrived after the tiles were shown: swap it in if the area is the same. */
+  const upgradeOsm = useCallback(async (key: string, later: Promise<OsmFeature[] | null>) => {
+    const features = await later;
+    const eng = engine.current;
+    if (!features || !eng || generating.current || dataKeyNow.current !== key) return;
+    await eng.call({ type: "features", features });
+    if (dataKeyNow.current !== key) return;
+    setOsmNote("");
+    await rebuild(buildNow.current.settings);
+    await computeProfiles(buildNow.current.sections, buildNow.current.settings);
+    toast({ kind: "success", title: "Detailed map data loaded", body: "OpenStreetMap answered, so the preview now has building types, heights and trees from it." });
+  }, [rebuild, computeProfiles, toast]);
 
   const generate = useCallback(async () => {
     const eng = engine.current;
@@ -405,15 +452,17 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       if (note) toast({ kind: osm.ok ? "info" : "error", title: !osm.ok ? "Map layers unavailable" : osm.note ? "Map layers loaded with a fallback" : "Land cover unavailable", body: note });
       if (info.patchedTiles) toast({ kind: "info", title: "Elevation gaps filled", body: `The elevation source had empty patches in ${info.patchedTiles === 1 ? "one tile" : `${info.patchedTiles} tiles`} here. They were rebuilt from coarser elevation data, so the terrain there is less detailed.` });
       setDataKey(key);
+      dataKeyNow.current = key;
       stage(85, 99, 2);
       await rebuild(s);
       await computeProfiles(sections, s);
       realProgress(100);
+      if (osm.later) void upgradeOsm(key, osm.later);
     } finally {
       generating.current = false;
       endProgress();
     }
-  }, [area, settings, sections, loadOsm, loadCover, rebuild, computeProfiles, toast, stage, realProgress, endProgress]);
+  }, [area, settings, sections, loadOsm, loadCover, rebuild, computeProfiles, toast, stage, realProgress, endProgress, upgradeOsm]);
 
   const retryOsm = useCallback(async () => {
     const eng = engine.current;
@@ -425,7 +474,8 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     setOsmNote(osm.note);
     await rebuild(settings);
     await computeProfiles(sections, settings);
-  }, [area, ready, loadOsm, rebuild, computeProfiles, settings, sections]);
+    if (osm.later && dataKeyNow.current) void upgradeOsm(dataKeyNow.current, osm.later);
+  }, [area, ready, loadOsm, rebuild, computeProfiles, settings, sections, upgradeOsm]);
 
   // rebuild locally when settings change (no new downloads needed)
   const buildSettingsKey = JSON.stringify([settings.layers, settings.contours, settings.buildings]);

@@ -17,6 +17,8 @@ export interface Limit { max: number; windowMs: number }
 /** Limits per route family. `THROTTLE_SCALE` (e.g. 0.05 in tests, 2 for a busy classroom) scales them all. */
 export const LIMITS: Record<string, Limit> = {
   osm: { max: 30, windowMs: 10 * 60_000 },
+  // one area is many small tiles (up to 64, more when dense ones are split); repeats are served by the CDN
+  osmTile: { max: 600, windowMs: 10 * 60_000 },
   landcover: { max: 40, windowMs: 10 * 60_000 },
   wind: { max: 30, windowMs: 10 * 60_000 },
   geocode: { max: 300, windowMs: 10 * 60_000 },

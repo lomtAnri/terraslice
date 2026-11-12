@@ -1,6 +1,14 @@
 # Implementation progress
 
-Updated 8 November 2026. Each line was tested as shown; nothing is listed as done without a test.
+Updated 13 November 2026. Each line was tested as shown; nothing is listed as done without a test.
+
+## Phase A — infrastructure (13 November 2026)
+
+| Item | What was built | Where | Tests |
+| --- | --- | --- | --- |
+| Project files in Cloudflare R2 | Browser → bucket uploads through presigned URLs (size and type signed; one PUT up to 16 MB, else 8 MB parts, 3 parallel, retried, resumable); server checks size, gzip header and every part before the file replaces the old one; Postgres keeps metadata, object key and SHA-256 only; downloads are 5-minute links checked by SHA-256 with fallback to a kept database copy; objects removed with files, projects and accounts; duplicate copies inside the bucket; stale uploads swept. Off (database storage as before) until `R2_*` is set. | `lib/storage/*`, `lib/server/storage.ts`, `lib/server/project-files.ts`, `api/projects/[id]/files/[fileId]/upload*`, `lib/client/project-files.ts`, migration `0003_r2_files` (additive) | 9 unit tests (AWS SigV4 test vector, signed headers, key safety, part plan; live S3 put/head/range/copy/multipart resume). 2 end-to-end tests, run in database mode and against a local S3 server (multipart upload, reopen, remove, duplicate, delete, migration). |
+| Migration of existing files | `scripts/files-to-r2.ts`: plan / copy (read back, SHA-256 compared, database copy kept) / verify (count, size, SHA-256, decompresses, equals database copy) / rollback; JSON report each run; deletes nothing. `scripts/r2-setup.ts`: access check and CORS. | `scripts/`, `docs/R2_SETUP.md` | end-to-end test runs plan, copy, verify, bucket-loss fallback and rollback. |
+| OSM for large areas | Tile-by-tile loading (z15, coarser for huge areas, dense tiles split to z17 on 413), 3 in parallel, retries with back-off, CDN + database + browser caching per tile, de-duplication across tile edges; failed tiles never give a partial map (vector-tile fallback, background retry). | `lib/geo/osm-tiles.ts`, `lib/client/osm-tiles.ts`, `api/osm/tile/[z]/[x]/[y]`, `studio.tsx`, `docs/OSM_DATA.md` | 7 unit tests (tile maths, coverage, merge, retry/split/failure in the loader). 2 end-to-end tests (dense tiles split with every answer < 4 MB; busy server retried without fallback). |
 
 ## Completed
 
@@ -68,6 +76,7 @@ Then P2 and P3.
 
 ## Test status
 
-- Unit: 219 passing (`npx vitest run`).
-- End-to-end: 56 passing, desktop and mobile (`npx playwright test`), 11 November 2026. The analysis test now draws all 15 diagrams including sun hours; the parcel test checks earthworks; the plan test downloads the plan as DXF.
+- Unit: 240 passing (`npx vitest run`, with `STORAGE_TEST_ENDPOINT` for the live storage tests), 13 November 2026.
+- End-to-end (13 November 2026): 61 passing + 1 skipped in database mode; storage, studio, recovery and plan suites (16) passing against a local S3-compatible server (`E2E_R2_ENDPOINT`, build with `CSP_CONNECT_EXTRA`).
+- Earlier end-to-end run: 56 passing, desktop and mobile (`npx playwright test`), 11 November 2026. The analysis test now draws all 15 diagrams including sun hours; the parcel test checks earthworks; the plan test downloads the plan as DXF.
 - Types (`tsc --noEmit`), ESLint and `next build`: clean.

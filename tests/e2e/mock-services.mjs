@@ -32,13 +32,17 @@ const elements = [
 ];
 
 let overpassMode = process.env.OVERPASS_MODE || "ok";
+let flakySeen = new Set();
+/** bbox widths (degrees of longitude) of the Overpass queries received since the last reset */
+let overpassLog = [];
 
 let worldcoverMode = "ok";
 const server = createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const send = (status, body, type = "application/json") => { res.writeHead(status, { "content-type": type }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
   if (url.pathname === "/__mode") {
-    if (url.searchParams.has("overpass")) overpassMode = url.searchParams.get("overpass") || "ok";
+    if (url.searchParams.has("overpass")) { overpassMode = url.searchParams.get("overpass") || "ok"; flakySeen = new Set(); overpassLog = []; }
+    if (url.searchParams.has("log")) return send(200, { overpassMode, queries: overpassLog });
     if (url.searchParams.has("worldcover")) worldcoverMode = url.searchParams.get("worldcover") || "ok";
     return send(200, { overpassMode, worldcoverMode });
   }
@@ -46,7 +50,19 @@ const server = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      const query = decodeURIComponent(body.replace(/^data=/, "").replace(/\+/g, " "));
+      const m = /\[bbox:([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\]/.exec(query);
+      const span = m ? Number(m[4]) - Number(m[2]) : 0;
+      overpassLog.push({ span });
       if (overpassMode === "fail") return send(504, "# 504 Gateway Timeout", "text/plain");
+      // the first query for each box fails, as public servers do when busy
+      if (overpassMode === "flaky" && !flakySeen.has(m?.[0])) { flakySeen.add(m?.[0]); return send(429, "rate limited", "text/plain"); }
+      // wide boxes are too dense for one response (~6 MB once normalised): the client has to split them
+      if (overpassMode === "dense" && span > 0.008) {
+        const s0 = Number(m[1]), w0 = Number(m[2]);
+        const trees = Array.from({ length: 70_000 }, (_, k) => ({ type: "node", id: 1_000_000 + k, lat: s0 + 0.00001 * (k % 300), lon: w0 + 0.00001 * Math.floor(k / 300), tags: { natural: "tree", height: "11", species: "Platanus orientalis" } }));
+        return send(200, { version: 0.6, elements: [...elements, ...trees] });
+      }
       send(200, { version: 0.6, elements });
     });
     return;

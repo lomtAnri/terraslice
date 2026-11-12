@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mailDriver } from "@/lib/server/mail";
+import { storageHealth } from "@/lib/server/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +21,11 @@ export async function GET() {
   } catch (e) {
     database = e instanceof Error && e.message.startsWith("DATABASE_URL") ? "not configured" : "unreachable";
   }
-  const ok = database === "ok";
+  const storage = await storageHealth();
+  // a configured bucket that does not answer degrades the service (files cannot be opened)
+  const ok = database === "ok" && storage.status !== "unreachable";
   return Response.json(
-    { status: ok ? "ok" : "degraded", database, latencyMs, migrations, mail: mailDriver(), time: new Date().toISOString() },
+    { status: ok ? "ok" : "degraded", database, latencyMs, migrations, mail: mailDriver(), storage, time: new Date().toISOString() },
     { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -30,24 +30,113 @@ async function failure(res: Response): Promise<ApiError> {
   return new ApiError(res.status, message);
 }
 
-export async function uploadProjectFile(projectId: string, id: string, name: string, bytes: Uint8Array): Promise<void> {
-  const body = await gzip(bytes);
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** PUT to a presigned storage URL, retried on network errors and server hiccups. */
+async function putWithRetry(url: string, body: Uint8Array, headers: Record<string, string>, tries = 4): Promise<void> {
+  let last = "";
+  for (let i = 0; i < tries; i++) {
+    if (i) await wait(800 * 2 ** (i - 1));
+    try {
+      const res = await fetch(url, { method: "PUT", body: body as BodyInit, headers, credentials: "omit" });
+      if (res.ok) return;
+      last = `storage answered ${res.status}`;
+      // an expired or refused signature does not get better by retrying the same URL
+      if (res.status === 403 || res.status === 400) break;
+    } catch { last = "network error"; }
+  }
+  throw new ApiError(0, `The file could not be uploaded (${last}). Save again to retry.`);
+}
+
+async function apiJson<T>(url: string, body: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api/projects/${projectId}/files/${encodeURIComponent(id)}`, {
+    res = await fetch(url, { method: "POST", body: JSON.stringify(body), credentials: "same-origin", headers: { "Content-Type": "application/json" } });
+  } catch { throw new ApiError(0, "Can't reach the server. Check your connection and try again."); }
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as T;
+}
+
+interface UploadStart {
+  mode: "database" | "single" | "multipart";
+  id?: string;
+  url?: string;
+  headers?: Record<string, string>;
+  parts?: { n: number; url: string; start: number; end: number }[];
+}
+
+/** Parts in flight at once for a large file. */
+const PART_CONCURRENCY = 3;
+
+/**
+ * Keep an imported file with the saved project. With object storage the compressed bytes go
+ * straight from the browser to the bucket (in parts for large files; parts already sent are
+ * skipped when a save is retried) and the server only checks and records them; without it they
+ * are sent to the server as before.
+ */
+export async function uploadProjectFile(projectId: string, id: string, name: string, bytes: Uint8Array): Promise<void> {
+  const body = await gzip(bytes);
+  const base = `/api/projects/${projectId}/files/${encodeURIComponent(id)}`;
+  const start = await apiJson<UploadStart>(`${base}/upload`, { name, size: bytes.byteLength, stored: body.byteLength, sha256: await sha256Hex(body) });
+  if (start.mode === "database") return uploadToServer(base, name, bytes.byteLength, body);
+  if (start.mode === "single") await putWithRetry(start.url!, body, start.headers ?? {});
+  else {
+    const queue = [...(start.parts ?? [])];
+    const worker = async () => {
+      for (let p = queue.shift(); p; p = queue.shift()) await putWithRetry(p.url, body.subarray(p.start, p.end), {});
+    };
+    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, queue.length) }, worker));
+  }
+  await apiJson(`${base}/upload/complete`, { id: start.id });
+}
+
+async function uploadToServer(base: string, name: string, size: number, body: Uint8Array): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(base, {
       method: "PUT", body: body as BodyInit, credentials: "same-origin",
-      headers: { "Content-Type": "application/gzip", "X-File-Name": encodeURIComponent(name), "X-File-Size": String(bytes.byteLength) },
+      headers: { "Content-Type": "application/gzip", "X-File-Name": encodeURIComponent(name), "X-File-Size": String(size) },
     });
   } catch { throw new ApiError(0, "Can't reach the server. Check your connection and try again."); }
   if (!res.ok) throw await failure(res);
 }
 
+/**
+ * A file kept with the project. Stored files arrive through a short-lived link straight from the
+ * bucket and are checked against their SHA-256; if the bucket cannot be reached, the copy still
+ * kept in the database (files from before object storage) is used instead.
+ */
 export async function downloadProjectFile(projectId: string, id: string): Promise<Uint8Array> {
+  const base = `/api/projects/${projectId}/files/${encodeURIComponent(id)}`;
   let res: Response;
-  try { res = await fetch(`/api/projects/${projectId}/files/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store" }); }
+  try { res = await fetch(base, { credentials: "same-origin", cache: "no-store" }); }
   catch { throw new ApiError(0, "Can't reach the server."); }
   if (!res.ok) throw await failure(res);
-  return gunzip(new Uint8Array(await res.arrayBuffer()));
+  if (!(res.headers.get("content-type") ?? "").includes("application/json")) return gunzip(new Uint8Array(await res.arrayBuffer()));
+  const link = (await res.json()) as { url: string; sha256: string | null };
+  try {
+    let got: Response | null = null;
+    for (let i = 0; i < 3 && !got?.ok; i++) {
+      if (i) await wait(600 * i);
+      try { got = await fetch(link.url, { credentials: "omit", cache: "no-store" }); } catch { got = null; }
+    }
+    if (!got?.ok) throw new Error("storage unreachable");
+    const data = new Uint8Array(await got.arrayBuffer());
+    if (link.sha256 && (await sha256Hex(data)) !== link.sha256) throw new Error("checksum mismatch");
+    return gunzip(data);
+  } catch (e) {
+    // files moved from the database keep their old copy there until it is removed on purpose
+    let back: Response;
+    try { back = await fetch(`${base}?source=database`, { credentials: "same-origin", cache: "no-store" }); }
+    catch { throw new ApiError(0, "Can't reach the file storage."); }
+    if (back.ok && !(back.headers.get("content-type") ?? "").includes("application/json")) return gunzip(new Uint8Array(await back.arrayBuffer()));
+    throw new ApiError(0, e instanceof Error && e.message === "checksum mismatch" ? "The file arrived damaged. Try opening the project again." : "Can't reach the file storage. Try again in a minute.");
+  }
 }
 
 // --- the draft's files across signing in ---------------------------------------------------------

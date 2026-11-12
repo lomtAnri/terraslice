@@ -58,3 +58,18 @@ test("colours buildings by type and floors, and corrects a building picked on th
   await expect(card).toBeHidden();
   con.assertClean();
 });
+
+test("does not give up on a slow OpenStreetMap server when no map tiles can stand in", async ({ page }) => {
+  test.setTimeout(120_000);
+  const con = await setupPage(page);
+  // Overpass takes 25 s; the vector tiles are not reachable in the test setup
+  await page.route("**/api/osm/tile/**", async (route) => { await new Promise((r) => setTimeout(r, 25_000)); await route.continue(); });
+  await page.goto("/studio");
+  await page.getByLabel("Search for a place").fill("Freedom Square");
+  await page.getByRole("option", { name: /Freedom Square/ }).click();
+  await page.getByRole("button", { name: "Generate preview" }).click();
+  // the percentage moves on while it waits
+  await expect(page.getByTestId("progress-pct")).toHaveText(/^([5-9]\d)%$/, { timeout: 20_000 });
+  await expect(page.getByText(/contours · [1-9]\d* buildings/)).toBeVisible({ timeout: 60_000 });
+  con.assertClean();
+});

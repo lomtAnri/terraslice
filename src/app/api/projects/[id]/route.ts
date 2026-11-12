@@ -3,7 +3,9 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireApiUser } from "@/lib/server/auth";
 import { json, readJson, route } from "@/lib/server/http";
+import { projectObjectKeys } from "@/lib/server/project-files";
 import { ownedProject, projectDto } from "@/lib/server/projects";
+import { deleteObjects } from "@/lib/server/storage";
 import { projectPatchSchema } from "@/lib/settings";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -33,7 +35,9 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   // files the project no longer lists are dropped
   if (body.settings !== undefined) {
     const F = schema.projectFiles, keep = [...body.settings.imports.map((m) => m.id), ...body.settings.plan.assets.map((a) => a.id)];
-    await db().delete(F).where(keep.length ? and(eq(F.projectId, p.id), notInArray(F.id, keep)) : eq(F.projectId, p.id));
+    const dropped = await db().delete(F).where(keep.length ? and(eq(F.projectId, p.id), notInArray(F.id, keep)) : eq(F.projectId, p.id))
+      .returning({ key: F.objectKey });
+    await deleteObjects(dropped.map((d) => d.key));
   }
   return json({ project: projectDto(u) });
 });
@@ -41,6 +45,9 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 export const DELETE = route<Ctx>(async (_req, ctx) => {
   const { user } = await requireApiUser();
   const p = await ownedProject(user.id, (await ctx.params).id);
+  // the bucket's objects are not covered by the database cascade: note them before the rows go
+  const keys = await projectObjectKeys(p.id, "all");
   await db().delete(schema.projects).where(eq(schema.projects.id, p.id));
+  await deleteObjects(keys);
   return json({ ok: true });
 });

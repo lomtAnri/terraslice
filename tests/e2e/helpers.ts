@@ -99,3 +99,8 @@ export async function mailCount(to: string): Promise<number> {
 
 /** The path and query of an emailed link, to open it on the test server whatever NEXT_PUBLIC_SITE_URL was at build time. */
 export const localPath = (link: string) => { const u = new URL(link); return `${u.pathname}${u.search}`; };
+
+export interface FileRow { id: string; name: string; storage: string; object_key: string | null; sha256: string | null; stored: number; has_data: boolean }
+/** A project's stored files as the database records them. */
+export const fileRows = (projectId: string) => withDb(async (sql) =>
+  (await sql<FileRow[]>`select id, name, storage, object_key, sha256, stored, data is not null as has_data from project_files where project_id = ${projectId} order by name`) as FileRow[]);
