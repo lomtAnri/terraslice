@@ -19,7 +19,7 @@ cache) → OpenFreeMap vector tiles. A region that cannot be read falls back aut
 ## Regions and countries
 
 `geodata/regions.json` lists regions (`id`, `country`, `bbox`, Geofabrik `extract`); its `build`
-list is what the monthly job builds. A new country = one more entry (e.g. Armenia:
+list is what the monthly job builds. A new country = one more entry (e.g. Armenia, from Geofabrik's Asia list:
 `https://download.geofabrik.de/asia/armenia-latest.osm.pbf`). The manifest holds any number of
 regions; the studio picks the smallest one that contains the area.
 

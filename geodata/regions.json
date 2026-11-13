@@ -7,7 +7,7 @@
       "name": "Tbilisi centre (test)",
       "country": "GE",
       "bbox": [44.765, 41.675, 44.835, 41.725],
-      "extract": "https://download.geofabrik.de/asia/georgia-latest.osm.pbf",
+      "extract": "https://download.geofabrik.de/europe/georgia-latest.osm.pbf",
       "source": "OpenStreetMap, Geofabrik extract of Georgia"
     },
     {
@@ -15,7 +15,7 @@
       "name": "Georgia",
       "country": "GE",
       "bbox": [39.88, 41.04, 46.74, 43.59],
-      "extract": "https://download.geofabrik.de/asia/georgia-latest.osm.pbf",
+      "extract": "https://download.geofabrik.de/europe/georgia-latest.osm.pbf",
       "source": "OpenStreetMap, Geofabrik extract of Georgia"
     }
   ]
