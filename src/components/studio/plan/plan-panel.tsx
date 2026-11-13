@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, BringToFront, Copy, Download, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Import, Lock, LockOpen, Plus, RotateCcw, RotateCw, SendToBack, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { SaveButton } from "../save-button";
 import { Segmented, Switch } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { area, bbox, boxCenter, DASHES, dimValue, FREE_SCALE, groupElements, HATCHES, imageFrame, length, MATERIALS, mirror, newId, PARK_ANGLES, parkingRow, rotate, scale, scaleXY, transformElement, translate, TREE_KINDS, ungroupElements, unionBox, type Box, type Hatch, type Material, type ParkAngle, type Plan, type PlanElement, type PlanLayer, type TreeKind } from "@/lib/plan/model";
@@ -25,7 +26,7 @@ const m1 = (v: number) => `${v.toLocaleString("en-US", { maximumFractionDigits: 
 
 export interface PlanFile { id: string; name: string; features: number; shown: boolean; placed: boolean }
 
-export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, files, onCopyFile, hasPreview, hasParcel, actions, onExport, exporting, fit, onTool }: {
+export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, files, onCopyFile, hasPreview, hasParcel, actions, onExport, onSave, saving, exporting, fit, onTool }: {
   plan: Plan;
   onCommit: (plan: Plan, key?: string) => void;
   onPrefs: (patch: Partial<Plan>) => void;
@@ -38,6 +39,8 @@ export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, fi
   hasParcel: boolean;
   actions: { remove: () => void; duplicate: () => void };
   onExport: () => void;
+  onSave?: () => void;
+  saving?: boolean;
   exporting: boolean;
   /** the parcel or area, framed when the plan is empty */
   fit: Box | null;
@@ -79,7 +82,7 @@ export function PlanPanel({ plan, onCommit, onPrefs, selection, setSelection, fi
       {els.length > 0 && <SelectionSection plan={plan} els={els} onCommit={onCommit} actions={actions} onTool={onTool} />}
 
       <LookSection plan={plan} onPrefs={onPrefs} />
-      <DownloadSection plan={plan} onPrefs={onPrefs} onExport={onExport} exporting={exporting} fit={fit} />
+      <DownloadSection plan={plan} onPrefs={onPrefs} onExport={onExport} onSave={onSave} saving={saving} exporting={exporting} fit={fit} />
 
       <PanelSection title="Keys">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] text-muted">
@@ -497,7 +500,7 @@ function LookSection({ plan, onPrefs }: { plan: Plan; onPrefs: (patch: Partial<P
 
 const QUALITY_NAME: Record<QualityPreset, string> = { draft: "Draft", standard: "Standard", high: "High", ultra: "Ultra" };
 
-function DownloadSection({ plan, onPrefs, onExport, exporting, fit }: { plan: Plan; onPrefs: (patch: Partial<Plan>) => void; onExport: () => void; exporting: boolean; fit: Box | null }) {
+function DownloadSection({ plan, onPrefs, onExport, onSave, saving, exporting, fit }: { plan: Plan; onPrefs: (patch: Partial<Plan>) => void; onExport: () => void; onSave?: () => void; saving?: boolean; exporting: boolean; fit: Box | null }) {
   const o = plan.sheet;
   const set = (patch: Partial<Plan["sheet"]>) => onPrefs({ sheet: { ...o, ...patch } });
   const presentation = plan.style.view === "presentation";
@@ -605,6 +608,7 @@ function DownloadSection({ plan, onPrefs, onExport, exporting, fit }: { plan: Pl
         </div>
       </details>
       <Button className="mt-3 w-full" icon={<Download className="size-4" />} onClick={onExport} loading={exporting}>Download the plan</Button>
+      {onSave && <SaveButton className="mt-2" onSave={onSave} saving={saving} disabled={exporting} />}
     </PanelSection>
   );
 }

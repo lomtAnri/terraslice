@@ -80,3 +80,17 @@ Then P2 and P3.
 - End-to-end (13 November 2026): 61 passing + 1 skipped in database mode; storage, studio, recovery and plan suites (16) passing against a local S3-compatible server (`E2E_R2_ENDPOINT`, build with `CSP_CONNECT_EXTRA`).
 - Earlier end-to-end run: 56 passing, desktop and mobile (`npx playwright test`), 11 November 2026. The analysis test now draws all 15 diagrams including sun hours; the parcel test checks earthworks; the plan test downloads the plan as DXF.
 - Types (`tsc --noEmit`), ESLint and `next build`: clean.
+
+## Saved exports ("Save to my files")
+
+- Every export place (site model, sections, sun sheet, analysis sheet, site plan) has **Save to my files** next to
+  Download. Download is unchanged; saving is explicit, nothing is kept automatically.
+- The browser uploads straight to R2 (presigned PUT or 8 MB multipart parts); Postgres keeps only metadata and the
+  object key (`saved_exports`, pending saves in `export_uploads`; migration `0004_saved_exports.sql`, additive).
+- The server checks the type, **100 MB per file** and **1 GB per user** before handing out URLs, then verifies the
+  stored object's size and SHA-256 before it records the file. A failed save deletes the object and the pending row.
+- Dashboard → Saved files: name, format, size, date, project; download (5-minute link), rename, link, unlink,
+  delete; filters by project (incl. "Unlinked") and format; usage bar.
+- Deleting a project keeps its saved files, unlinked. Deleting the account deletes all saved files and their objects.
+- Another user's file answers 404, the same as a missing one. Without object storage the Save buttons are hidden.
+- Tests: `tests/e2e/saved-exports.spec.ts` (R2 mode via `E2E_R2_ENDPOINT`, plus a database-mode check).

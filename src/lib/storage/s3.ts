@@ -125,6 +125,13 @@ export class ObjectStore {
     return new Uint8Array(await res.arrayBuffer());
   }
 
+  /** The object's bytes as a stream (to hash large objects without holding them in memory). */
+  async stream(key: string): Promise<ReadableStream<Uint8Array>> {
+    const res = await this.request("GET", key);
+    if (!res.body) throw new StorageError("Storage returned no body");
+    return res.body;
+  }
+
   async put(key: string, body: Uint8Array, opts: { contentType?: string; meta?: Record<string, string> } = {}): Promise<void> {
     const headers: Record<string, string> = { "content-type": opts.contentType ?? "application/octet-stream" };
     for (const [k, v] of Object.entries(opts.meta ?? {})) headers[`x-amz-meta-${k}`] = v;

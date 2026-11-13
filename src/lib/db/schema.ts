@@ -125,6 +125,64 @@ export const exportsLog = pgTable(
   (t) => [index("exports_user_idx").on(t.userId, t.createdAt)],
 );
 
+/**
+ * Exports a user chose to keep (Save), stored in object storage (R2) under objectKey; this row
+ * holds only their metadata. Kept until the user deletes them; when the linked project is
+ * deleted the file stays, unlinked (project_id becomes null).
+ */
+export const savedExports = pgTable(
+  "saved_exports",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /** display name (editable); fileName is the name the file downloads with */
+    name: text("name").notNull(),
+    fileName: text("file_name").notNull(),
+    /** where it was made: site, section, sun, analysis, plan */
+    kind: text("kind").notNull(),
+    /** formats inside (one, or several for a ZIP), as in the export log */
+    formats: text("formats").array().notNull(),
+    /** the file's own type: dxf, pdf, zip, ... */
+    ext: text("ext").notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    objectKey: text("object_key").notNull(),
+    /** short facts shown with the file (area, scale, coordinate system) */
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("saved_exports_user_idx").on(t.userId, t.createdAt), index("saved_exports_project_idx").on(t.projectId)],
+);
+
+/** Saves the browser has started uploading but not finished; cleaned up when they expire. */
+export const exportUploads = pgTable(
+  "export_uploads",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    fileName: text("file_name").notNull(),
+    kind: text("kind").notNull(),
+    formats: text("formats").array().notNull(),
+    ext: text("ext").notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    objectKey: text("object_key").notNull(),
+    uploadId: text("upload_id"),
+    partSize: integer("part_size").notNull(),
+    parts: integer("parts").notNull(),
+    note: text("note"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("export_uploads_user_idx").on(t.userId), index("export_uploads_expires_idx").on(t.expiresAt)],
+);
+
 export const authAttempts = pgTable(
   "auth_attempts",
   {

@@ -104,3 +104,15 @@ export interface FileRow { id: string; name: string; storage: string; object_key
 /** A project's stored files as the database records them. */
 export const fileRows = (projectId: string) => withDb(async (sql) =>
   (await sql<FileRow[]>`select id, name, storage, object_key, sha256, stored, data is not null as has_data from project_files where project_id = ${projectId} order by name`) as FileRow[]);
+
+export interface SavedRow { id: string; user_id: string; project_id: string | null; name: string; file_name: string; kind: string; ext: string; size_bytes: number; sha256: string; object_key: string }
+/** A user's saved exports (by email), and their unfinished saves. */
+export const savedRows = (email: string) => withDb(async (sql) => ({
+  saved: (await sql<SavedRow[]>`select s.* from saved_exports s join users u on u.id = s.user_id where u.email = ${email.toLowerCase()} order by s.created_at`) as SavedRow[],
+  pending: Number((await sql<{ n: number }[]>`select count(*)::int as n from export_uploads e join users u on u.id = e.user_id where u.email = ${email.toLowerCase()}`)[0].n),
+}));
+/** Pretend a user already keeps this many bytes of saved files (quota tests). */
+export const fillQuota = (email: string, bytes: number) => withDb(async (sql) => {
+  await sql`insert into saved_exports (user_id, name, file_name, kind, formats, ext, mime, size_bytes, sha256, object_key)
+    select id, 'big.zip', 'big.zip', 'site', array['dxf2d'], 'zip', 'application/zip', ${bytes}, ${"0".repeat(64)}, 'users/test/big.zip' from users where email = ${email.toLowerCase()}`;
+});

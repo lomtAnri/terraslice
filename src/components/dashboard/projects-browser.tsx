@@ -10,6 +10,7 @@ import { Field, Input, Select } from "@/components/ui/field";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
+import { PROJECTS_CHANGED } from "./saved-files";
 import { api, ApiError } from "@/lib/client/api";
 import { formatArea, timeAgo } from "@/lib/format";
 import type { ProjectDto } from "@/lib/project-types";
@@ -241,6 +242,8 @@ function DeleteDialog({ project, onClose, onDone }: { project: ProjectDto | null
     try {
       await api(`/api/projects/${project.id}`, { method: "DELETE" });
       toast({ kind: "success", title: `Deleted “${project.name}”` });
+      // its saved files stay, unlinked: let the Saved files list show that
+      window.dispatchEvent(new Event(PROJECTS_CHANGED));
       onDone();
     } catch (e) {
       toast({ kind: "error", title: "Could not delete", body: e instanceof Error ? e.message : undefined });
@@ -251,7 +254,7 @@ function DeleteDialog({ project, onClose, onDone }: { project: ProjectDto | null
       open={!!project}
       onClose={onClose}
       title="Delete this project?"
-      description={project ? `“${project.name}” and its export history will be removed. This can’t be undone.` : undefined}
+      description={project ? `“${project.name}” and its export history will be removed. Its saved files stay in Saved files, unlinked. This can’t be undone.` : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={del} loading={busy}>Delete project</Button></>}
     />
   );

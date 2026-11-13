@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, PencilLine, ScanLine, Trash2 } from "lucide-react";
+import { Eye, PencilLine, ScanLine, Trash2, CloudUpload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
@@ -10,7 +10,7 @@ import { MAX_SECTIONS, type Section } from "@/lib/settings";
 import type { MapMode } from "./map-view";
 import { PanelSection, smallSelect } from "./ui";
 
-export function SectionsPanel({ sections, profiles, active, setActive, mode, setMode, ready, updateSection, removeSection, exportSection, busy }: {
+export function SectionsPanel({ sections, profiles, active, setActive, mode, setMode, ready, updateSection, removeSection, exportSection, busy, canSave }: {
   sections: Section[];
   profiles: Record<string, SectionProfile>;
   active: string | null;
@@ -20,7 +20,9 @@ export function SectionsPanel({ sections, profiles, active, setActive, mode, set
   ready: boolean;
   updateSection: (id: string, patch: Partial<Section>) => void;
   removeSection: (id: string) => void;
-  exportSection: (id: string, format: "dxf" | "pdf" | "svg" | "csv") => void;
+  exportSection: (id: string, format: "dxf" | "pdf" | "svg" | "csv", save?: boolean) => void;
+  /** offer "Save" next to the downloads (signed in, storage configured) */
+  canSave?: boolean;
   busy: string | null;
 }) {
   const full = sections.length >= MAX_SECTIONS;
@@ -81,6 +83,14 @@ export function SectionsPanel({ sections, profiles, active, setActive, mode, set
                       <Button key={f} size="xs" variant="subtle" disabled={!ready || !!busy} loading={busy === `${s.id}:${f}`} onClick={() => exportSection(s.id, f)}>{f.toUpperCase()}</Button>
                     ))}
                   </div>
+                  {canSave && (
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Save ${s.name} to my files`}>
+                      <span className="flex items-center gap-1 text-xs text-muted"><CloudUpload className="size-3.5" />Save</span>
+                      {(["dxf", "pdf", "svg", "csv"] as const).map((f) => (
+                        <Button key={f} size="xs" variant="outline" disabled={!ready || !!busy} loading={busy === `${s.id}:${f}:save`} onClick={() => exportSection(s.id, f, true)} aria-label={`Save ${f.toUpperCase()} to my files`}>{f.toUpperCase()}</Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </li>
             );

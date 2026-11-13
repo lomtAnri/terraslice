@@ -2,6 +2,7 @@
 
 import { Download, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SaveButton } from "./save-button";
 import { Segmented, Switch } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { clock, dateLabel, sunDay, type IsoDate } from "@/lib/geo/sun";
@@ -10,7 +11,7 @@ import { PanelSection, Row, smallInput, smallSelect } from "./ui";
 
 const VIEWS = [{ value: "nw", label: "NW" }, { value: "ne", label: "NE" }, { value: "se", label: "SE" }, { value: "sw", label: "SW" }] as const;
 
-export function SunPanel({ settings, update, ready, stale, tz, center, seasons, sheetDates, busy, onDownload, loading }: {
+export function SunPanel({ settings, update, ready, stale, tz, center, seasons, sheetDates, busy, onDownload, onSave, saving, loading }: {
   settings: Settings;
   update: (fn: (s: Settings) => Settings) => void;
   ready: boolean;
@@ -24,6 +25,8 @@ export function SunPanel({ settings, update, ready, stale, tz, center, seasons, 
   busy: boolean;
   loading: boolean;
   onDownload: () => void;
+  onSave?: () => void;
+  saving?: boolean;
 }) {
   const S = settings.sun;
   const setSun = (patch: Partial<Settings["sun"]>) => update((s) => ({ ...s, sun: { ...s.sun, ...patch } }));
@@ -120,6 +123,7 @@ export function SunPanel({ settings, update, ready, stale, tz, center, seasons, 
         <Button className="mt-4 w-full" icon={<Download className="size-4" />} onClick={onDownload} disabled={busy || loading}>
           {busy ? "Drawing the sheet…" : "Download insolation sheet"}
         </Button>
+        {onSave && <SaveButton className="mt-2" onSave={onSave} saving={saving} disabled={busy || loading} />}
       </PanelSection>
     </div>
   );

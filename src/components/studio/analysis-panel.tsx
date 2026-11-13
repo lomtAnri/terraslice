@@ -2,6 +2,7 @@
 
 import { Download, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SaveButton } from "./save-button";
 import { Segmented, Switch } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { DIAGRAM_INFO, type SiteFigures } from "@/lib/geo/analysis";
@@ -15,7 +16,7 @@ import { PanelSection, Row, smallInput, smallSelect } from "./ui";
 const VIEWS = [{ value: "nw", label: "NW" }, { value: "ne", label: "NE" }, { value: "se", label: "SE" }, { value: "sw", label: "SW" }] as const;
 const BANDS = [[5, 10, 15], [5, 10, 15, 20], [3, 6, 9], [10, 20, 30]] as const;
 
-export function AnalysisPanel({ settings, update, ready, stale, radius, maxR, seasons, shadowDate, sunLabels, walkMinutes, wind, figures, files, onFileToggle, onOpenLayers, busy, progress, onDownload }: {
+export function AnalysisPanel({ settings, update, ready, stale, radius, maxR, seasons, shadowDate, sunLabels, walkMinutes, wind, figures, files, onFileToggle, onOpenLayers, busy, progress, onDownload, onSave, saving }: {
   settings: Settings;
   update: (fn: (s: Settings) => Settings) => void;
   ready: boolean;
@@ -42,6 +43,8 @@ export function AnalysisPanel({ settings, update, ready, stale, radius, maxR, se
   busy: boolean;
   progress: string | null;
   onDownload: () => void;
+  onSave?: () => void;
+  saving?: boolean;
 }) {
   const A = settings.analysis;
   const set = (patch: Partial<Settings["analysis"]>) => update((s) => ({ ...s, analysis: { ...s.analysis, ...patch } }));
@@ -278,6 +281,7 @@ export function AnalysisPanel({ settings, update, ready, stale, radius, maxR, se
         <Button className="mt-4 w-full" icon={<Download className="size-4" />} onClick={onDownload} disabled={busy}>
           {busy ? progress ?? "Drawing…" : A.scope === "all" ? "Download analysis sheet" : `Download ${DIAGRAM_INFO[A.kind].title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`}
         </Button>
+        {onSave && <SaveButton className="mt-2" onSave={onSave} saving={saving} disabled={busy} />}
         <p className="mt-2 text-[11px] text-muted">Uses the layers switched on in Layers. Map data © OpenStreetMap contributors.</p>
       </PanelSection>
     </div>

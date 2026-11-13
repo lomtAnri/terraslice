@@ -7,6 +7,7 @@ import { destroySession, toPublic } from "@/lib/auth/session";
 import { requireApiUser } from "@/lib/server/auth";
 import { HttpError, json, readJson, route } from "@/lib/server/http";
 import { projectObjectKeys } from "@/lib/server/project-files";
+import { userExportKeys } from "@/lib/server/saved-exports";
 import { deleteObjects } from "@/lib/server/storage";
 import { emailChangedMail, sendMail } from "@/lib/server/mail";
 import { deleteAccountSchema, profileSchema } from "@/lib/validation";
@@ -55,6 +56,7 @@ export const DELETE = route(async (req) => {
   for (const pr of await db().select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.userId, user.id))) {
     keys.push(...(await projectObjectKeys(pr.id, "all")));
   }
+  keys.push(...(await userExportKeys(user.id)));
   await db().delete(schema.users).where(eq(schema.users.id, user.id));
   await deleteObjects(keys);
   await destroySession();

@@ -3,6 +3,7 @@
 import { Download, Info } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { SaveButton } from "./save-button";
 import { Segmented } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { layoutSheet, LayoutError } from "@/lib/export/drawing";
@@ -13,7 +14,7 @@ import { PanelSection, Row, smallInput, smallSelect } from "./ui";
 
 const SCALES = [50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000, 20000, 25000, 50000];
 
-export function ExportPanel({ area, settings, update, ready, exporting, onExport, stale }: {
+export function ExportPanel({ area, settings, update, ready, exporting, onExport, onSave, saving, stale }: {
   area: Area | null;
   settings: Settings;
   update: (fn: (s: Settings) => Settings) => void;
@@ -21,6 +22,9 @@ export function ExportPanel({ area, settings, update, ready, exporting, onExport
   stale: boolean;
   exporting: boolean;
   onExport: () => void;
+  /** keep the same export in the user's saved files (signed in, storage configured) */
+  onSave?: () => void;
+  saving?: boolean;
 }) {
   const O = settings.output;
   const setOut = (patch: Partial<Settings["output"]>) => update((s) => ({ ...s, output: { ...s.output, ...patch } }));
@@ -118,6 +122,7 @@ export function ExportPanel({ area, settings, update, ready, exporting, onExport
         <Button className="w-full" size="lg" icon={<Download className="size-4" />} onClick={onExport} loading={exporting} disabled={!ready || blocked}>
           {exporting ? "Building files…" : !ready ? (stale ? "Area changed — generate again" : "Generate the preview first") : O.formats.length > 1 ? `Download ${O.formats.length} formats (.zip)` : O.formats.length === 1 ? `Download ${FORMAT_INFO[O.formats[0]].label}` : "Choose a format"}
         </Button>
+        {onSave && <SaveButton className="mt-2" onSave={onSave} saving={saving} disabled={!ready || blocked || exporting} label={O.formats.length > 1 ? "Save the .zip to my files" : "Save to my files"} />}
         <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-subtle"><Info className="mt-px size-3 shrink-0" />Map data © OpenStreetMap contributors (ODbL). Keep this credit on drawings you publish.</p>
       </div>
     </div>

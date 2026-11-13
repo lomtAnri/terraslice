@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ProjectsBrowser } from "@/components/dashboard/projects-browser";
 import { RecentExports } from "@/components/dashboard/recent-exports";
+import { SavedFiles } from "@/components/dashboard/saved-files";
 import { requireUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Projects", robots: { index: false } };
@@ -24,6 +25,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
       </div>
       <ProjectsBrowser />
+      <SavedFiles />
       <RecentExports />
     </div>
   );

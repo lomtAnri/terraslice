@@ -16,6 +16,8 @@ import type { PublicUser } from "@/lib/auth/types";
 import { decodeCover, type CoverGrid } from "@/lib/geo/landcover";
 import { api, ApiError } from "@/lib/client/api";
 import { loadGeodata } from "@/lib/client/geodata";
+import { saveExport, SaveError } from "@/lib/client/saved-exports";
+import { extOf, formatBytes, type SavedExportKind } from "@/lib/saved-exports";
 import { loadOsmTiles } from "@/lib/client/osm-tiles";
 import { downloadBlob, Engine } from "@/lib/client/engine";
 import { DEM_URLS, type Basemap } from "@/lib/client/map-style";
@@ -560,19 +562,44 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   const updateSection = (id: string, patch: Partial<Section>) => setSections((s) => s.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removeSection = (id: string) => { setSections((s) => s.filter((x) => x.id !== id)); if (activeSection === id) setActiveSection(null); };
 
+  // --- saved files (the user's choice: Save keeps a generated file in object storage) -------------
+  const [canSave, setCanSave] = useState(false);
+  const [savingExport, setSavingExport] = useState<string | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    api<{ enabled: boolean }>("/api/saved-exports?summary=1").then((r) => setCanSave(r.enabled), () => {});
+  }, [user]);
+  const keepFile = useCallback(async (f: { name: string; data: BlobPart | Uint8Array; mime: string }, kind: SavedExportKind, formats: string[], note?: string): Promise<boolean> => {
+    try {
+      const s = await saveExport({ name: f.name, data: f.data, kind, formats, projectId: projectId ?? null, note });
+      toast({ kind: "success", title: "Saved to your files", body: `${s.fileName} · ${formatBytes(s.sizeBytes)} · ${s.projectName ? `linked to ${s.projectName}` : "not linked to a project yet"}. Find it in Dashboard → Saved files.` });
+      return true;
+    } catch (e) {
+      toast({ kind: "error", title: e instanceof SaveError && e.quotaFull ? "Your saved files are full" : "The file was not saved", body: e instanceof Error ? e.message : undefined });
+      return false;
+    }
+  }, [projectId, toast]);
+
   const logExport = useCallback((formats: string[], fileName: string, size: number) => {
     if (!user) return;
     api("/api/exports", { body: { projectId: projectId ?? null, formats, fileName, sizeBytes: size } }).catch(() => {});
   }, [user, projectId]);
 
-  const doExport = async () => {
+  const doExport = async (save = false) => {
     const eng = engine.current;
     if (!eng || !ready || exporting) return;
     const formats = settings.output.formats;
     if (!formats.length) return;
     setExporting(true);
+    if (save) setSavingExport("site");
     try {
       const r = await eng.call({ type: "export", title: name.trim() || "Untitled site", settings, formats, zip: formats.length > 1 });
+      if (save) {
+        // one ZIP (with its README) when several formats were made, otherwise each file
+        const note = area ? `${Math.round(area.width)} × ${Math.round(area.height)} m · ${settings.output.crs}` : undefined;
+        for (const f of r.files) await keepFile(f, "site", r.files.length === 1 ? formats : [extOf(f.name) || formats[0]], note);
+        return;
+      }
       let total = 0;
       for (const f of r.files) { downloadBlob(f.name, f.data, f.mime); total += f.data.byteLength; }
       logExport(formats, r.files[0]?.name ?? "export", total);
@@ -581,16 +608,18 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       toast({ kind: "error", title: "Export failed", body: e instanceof Error ? e.message : undefined });
     } finally {
       setExporting(false);
+      setSavingExport(null);
     }
   };
 
-  const doExportSection = async (id: string, format: "dxf" | "pdf" | "svg" | "csv") => {
+  const doExportSection = async (id: string, format: "dxf" | "pdf" | "svg" | "csv", save = false) => {
     const eng = engine.current;
     const sec = sections.find((s) => s.id === id);
     if (!eng || !sec || !ready || sectionBusy) return;
-    setSectionBusy(`${id}:${format}`);
+    setSectionBusy(`${id}:${format}${save ? ":save" : ""}`);
     try {
       const r = await eng.call({ type: "exportSection", title: name.trim() || "Untitled site", settings, section: sec, format });
+      if (save) { await keepFile(r.file, "section", [`section-${format}`], sec.name); return; }
       downloadBlob(r.file.name, r.file.data, r.file.mime);
       logExport([`section-${format}`], r.file.name, r.file.data.byteLength);
     } catch (e) {
@@ -762,20 +791,22 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   const sheetDates = settings.sun.dates.length ? settings.sun.dates : defaultSheetDates;
   const todayLocal = tz ? (() => { const p = localParts(openedAt, tz); return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`; })() : null;
   const viewDate = sunDate ?? todayLocal;
-  const downloadSheet = async () => {
+  const downloadSheet = async (save = false) => {
     if (!sunModel || !tz || !area || sheetBusy) return;
     setSheetBusy(true);
+    if (save) setSavingExport("sun");
     try {
       const { renderInsolationSheet } = await import("./sun/sheet");
       const f = await renderInsolationSheet({
         model: sunModel.model, drape: sunDrape?.bitmap ?? sunModel.model.drape, visible: sunVisible, title: name.trim() || "Untitled site", lat: area.center[1], lng: area.center[0], tz,
         dates: sheetDates.map((d) => ({ date: d, label: dateLabel(d) })), time: settings.sun.time, view: settings.sun.view, paper: settings.sun.paper, formats: settings.sun.formats,
       });
+      if (save) { await keepFile(f, "sun", settings.sun.formats.map((x) => `insolation-${x}`), `${sheetDates.length} dates · ${settings.sun.paper}`); return; }
       downloadBlob(f.name, f.data as BlobPart, f.mime);
       logExport(settings.sun.formats.map((x) => `insolation-${x}`), f.name, f.data.byteLength);
     } catch (e) {
       toast({ kind: "error", title: "The insolation sheet could not be drawn", body: e instanceof Error ? e.message : undefined });
-    } finally { setSheetBusy(false); }
+    } finally { setSheetBusy(false); setSavingExport(null); }
   };
 
   // --- imported files ----------------------------------------------------------------------------
@@ -1061,10 +1092,11 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     return () => { live = false; };
   }, [tab, cardKey, diagKey, diagram, sketchKey, sketch, cardUrl, siteInfo, AN.paper, withNote, withOverlay, overlay]);
 
-  const downloadAnalysis = async () => {
+  const downloadAnalysis = async (save = false) => {
     const eng = engine.current;
     if (!eng || !ready || !area || analysisBusy) return;
     setAnalysisBusy(true);
+    if (save) setSavingExport("analysis");
     try {
       const card = await import("./analysis/card");
       const kinds = AN.scope === "all" ? DIAGRAM_KINDS.filter((k) => AN.sheetKinds.includes(k)) : [AN.kind];
@@ -1097,11 +1129,12 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       const title = name.trim() || "Untitled site";
       const { slug } = await import("@/lib/client/paper");
       const f = await card.writePage(page, `${slug(title)}_${AN.scope === "all" ? "site-analysis" : AN.kind}`, `${title} - site analysis`, AN.formats);
+      if (save) { await keepFile(f, "analysis", AN.formats.map((x) => `analysis-${x}`), AN.scope === "all" ? `${kinds.length} diagrams · ${AN.paper}` : `${AN.kind} · ${AN.paper}`); return; }
       downloadBlob(f.name, f.data as BlobPart, f.mime);
       logExport(AN.formats.map((x) => `analysis-${x}`), f.name, f.data.byteLength);
     } catch (e) {
       toast({ kind: "error", title: "The analysis sheet could not be drawn", body: e instanceof Error ? e.message : undefined });
-    } finally { setAnalysisBusy(false); setAnalysisProgress(null); }
+    } finally { setAnalysisBusy(false); setAnalysisProgress(null); setSavingExport(null); }
   };
   const cardFresh = !!cardUrl && cardUrl.key === cardKey;
   // site figures inside the frame
@@ -1330,9 +1363,10 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     }
     toast({ kind: "success", title: r.assets.length && r.elements.length === r.assets.length ? "Placed in the plan" : "Imported into the plan", body: r.messages.join(" ") });
   };
-  const exportPlan = async () => {
+  const exportPlan = async (save = false) => {
     if (planExporting) return;
     setPlanExporting(true);
+    if (save) setSavingExport("plan");
     try {
       const { renderPlanSheet } = await import("./plan/export");
       const f = await renderPlanSheet({
@@ -1341,6 +1375,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
         origin: originNow.current,
         title: name.trim() && name.trim() !== "Untitled site" ? name.trim() : "Site plan", site: siteInfo.site, crs: planCrsNote(originNow.current), osm: !!planUnderlay.scene || planUnderlay.groups.some((g) => !g.key.startsWith("f-") && g.key !== "parcel" && g.key !== "buildable"),
       });
+      if (save) { await keepFile(f, "plan", [`plan-${planNow.current.sheet.format}`], `1:${f.scale.toLocaleString("en-US")} · ${planNow.current.sheet.paper}`); return; }
       downloadBlob(f.name, f.data as BlobPart, f.mime);
       logExport([`plan-${planNow.current.sheet.format}`], f.name, f.data.byteLength);
       const sh = planNow.current.sheet;
@@ -1349,7 +1384,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       toast({ kind: f.fits && !f.dpiCapped ? "success" : "info", title: "Plan downloaded", body: `Scale 1:${f.scale.toLocaleString("en-US")} at ${sh.paper}, ${res}.${f.fits ? "" : " The drawing is larger than the frame at this scale, so its edges are cut off."}` });
     } catch (e) {
       toast({ kind: "error", title: "The plan could not be drawn", body: e instanceof Error ? e.message : undefined });
-    } finally { setPlanExporting(false); }
+    } finally { setPlanExporting(false); setSavingExport(null); }
   };
 
   /** An imported file copied into the plan: one editable layer per file layer, in the file's colours. */
@@ -1489,24 +1524,24 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
               </>
             )}
             {tab === "sections" && (
-              <SectionsPanel sections={sections} profiles={profiles} active={activeSection} setActive={setActiveSection} mode={mode} setMode={setMode} ready={ready} updateSection={updateSection} removeSection={removeSection} exportSection={doExportSection} busy={sectionBusy} />
+              <SectionsPanel sections={sections} profiles={profiles} active={activeSection} setActive={setActiveSection} mode={mode} setMode={setMode} ready={ready} updateSection={updateSection} removeSection={removeSection} exportSection={doExportSection} busy={sectionBusy} canSave={canSave} />
             )}
             {tab === "sun" && (
               <SunPanel settings={settings} update={update} ready={ready} stale={stale} tz={tz} center={area ? area.center : null}
-                seasons={defaultSheetDates} sheetDates={sheetDates} busy={sheetBusy} loading={sunLoading || (ready && !sunModel)} onDownload={() => void downloadSheet()} />
+                seasons={defaultSheetDates} sheetDates={sheetDates} busy={sheetBusy} loading={sunLoading || (ready && !sunModel)} onDownload={() => void downloadSheet()} onSave={canSave ? () => void downloadSheet(true) : undefined} saving={savingExport === "sun"} />
             )}
             {tab === "analysis" && (
               <AnalysisPanel settings={settings} update={update} ready={ready} stale={stale} radius={radius} maxR={maxR}
                 seasons={seasons ? [["Mar", seasons.march], ["Jun", seasons.june], ["Sep", seasons.september], ["Dec", seasons.december]].map(([label, date]) => ({ label: `${label} ${Number(date.slice(8))}`, date })) : null}
                 shadowDate={shadowDate} sunLabels={diagramOpts.suns.map((x) => x.label)} walkMinutes={diagramOpts.walkMinutes} wind={windStatus} figures={figures?.key === figuresKey ? figures.f : null}
-                files={imports.map((f) => ({ id: f.id, name: f.name, on: f.onDiagrams, error: importErrors[f.id] }))} onFileToggle={(id, on) => updateImport(id, { onDiagrams: on })} onOpenLayers={() => setTab("layers")} busy={analysisBusy} progress={analysisProgress} onDownload={() => void downloadAnalysis()} />
+                files={imports.map((f) => ({ id: f.id, name: f.name, on: f.onDiagrams, error: importErrors[f.id] }))} onFileToggle={(id, on) => updateImport(id, { onDiagrams: on })} onOpenLayers={() => setTab("layers")} busy={analysisBusy} progress={analysisProgress} onDownload={() => void downloadAnalysis()} onSave={canSave ? () => void downloadAnalysis(true) : undefined} saving={savingExport === "analysis"} />
             )}
             {tab === "plan" && (
               <PlanPanel plan={PL} onCommit={commitPlan} onPrefs={prefsPlan} selection={planSel} setSelection={setPlanSel} hasPreview={!!(ready || stale) && !!preview} hasParcel={!!mapParcel}
                 files={projectedImports.map(({ f, out }) => ({ id: f.id, name: f.name, features: f.parsed.features.length, shown: !PL.hiddenFiles.includes(f.id), placed: "fc" in out }))}
-                onCopyFile={copyFileToPlan} actions={planActions} onExport={() => void exportPlan()} exporting={planExporting} fit={planUnderlay.fit} onTool={(t) => setPlanTool(t)} />
+                onCopyFile={copyFileToPlan} actions={planActions} onExport={() => void exportPlan()} onSave={canSave ? () => void exportPlan(true) : undefined} saving={savingExport === "plan"} exporting={planExporting} fit={planUnderlay.fit} onTool={(t) => setPlanTool(t)} />
             )}
-            {tab === "export" && <ExportPanel area={area} settings={settings} update={update} ready={ready} stale={stale} exporting={exporting} onExport={doExport} />}
+            {tab === "export" && <ExportPanel area={area} settings={settings} update={update} ready={ready} stale={stale} exporting={exporting} onExport={() => void doExport()} onSave={canSave ? () => void doExport(true) : undefined} saving={savingExport === "site"} />}
           </div>
           <div className={cn("shrink-0 border-t border-border bg-surface px-4 py-3", tab === "export" && "hidden")}>
             <Button className="w-full" icon={busy ? undefined : ready ? <RefreshCw className="size-4" /> : <Play className="size-4" />} loading={busy} disabled={!area || busy} onClick={() => void generate()} variant={ready ? "outline" : "primary"}>
