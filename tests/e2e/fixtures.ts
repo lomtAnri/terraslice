@@ -46,6 +46,25 @@ export function terrariumTile(z: number, x: number, y: number, size = 256): Buff
 /** Deepest zoom the mock Mapterhorn serves (512 px tiles); deeper requests get 404 like the real service outside high-resolution areas. */
 export const MAPTERHORN_MAX_ZOOM = 13;
 
+/** A 16 px tile of one colour with slight texture, so it reads as imagery (a flat tile counts as empty). */
+export function textured(r: number, g: number, b: number) {
+  const n = 16, rgba = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const d = ((i * 7919) % 13) - 6;
+    rgba.set([r + d, g + d, b + d, 255], i * 4);
+  }
+  return png(n, n, rgba);
+}
+
+/** Colours of the mocked imagery providers, for pixel checks. */
+export const IMAGERY_COLORS = { esri: [210, 60, 50], eox: [40, 170, 70], gibs: [50, 90, 210], usgs: [220, 190, 40], oam: [150, 60, 190] } as const;
+
+/** A mock OpenAerialMap survey over Freedom Square, Tbilisi. */
+export const OAM_ITEM = {
+  type: "Feature", id: "e2e-survey-1", bbox: [44.795, 41.689, 44.808, 41.698],
+  properties: { title: "Test drone survey", gsd: 0.12, license: "CC-BY-4.0", start_datetime: "2025-05-31T20:00:00Z", "oam:platform_type": "uav", providers: [{ name: "E2E pilot" }] },
+};
+
 export const STYLE = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
@@ -58,8 +77,15 @@ export async function mockTiles(ctx: BrowserContext | Page) {
   await ctx.route(/tiles\.openfreemap\.org\/styles\//, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.openfreemap\.org\/fonts\//, (r) => r.fulfill({ status: 200, contentType: "application/x-protobuf", body: Buffer.alloc(0), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.openfreemap\.org\/planet/, (r) => r.fulfill({ status: 503, body: "" }));
-  await ctx.route(/ibasemaps-api\.arcgis\.com/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png(1, 1, new Uint8Array([190, 200, 180, 255])), headers: { "access-control-allow-origin": "*" } }));
-  await ctx.route(/tiles\.maps\.eox\.at/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png(1, 1, new Uint8Array([200, 210, 190, 255])), headers: { "access-control-allow-origin": "*" } }));
+  const tile = (c: readonly number[]) => ({ status: 200, contentType: "image/png", body: textured(c[0], c[1], c[2]), headers: { "access-control-allow-origin": "*" } });
+  await ctx.route(/ibasemaps-api\.arcgis\.com/, (r) => r.fulfill(tile(IMAGERY_COLORS.esri)));
+  await ctx.route(/tiles\.maps\.eox\.at/, (r) => r.fulfill(tile(IMAGERY_COLORS.eox)));
+  // NASA GIBS: a date with no imagery (2016-01-01) answers 404 like a missing day
+  await ctx.route(/gibs\.earthdata\.nasa\.gov/, (r) => r.request().url().includes("/2016-01-01/") ? r.fulfill({ status: 404, body: "", headers: { "access-control-allow-origin": "*" } }) : r.fulfill(tile(IMAGERY_COLORS.gibs)));
+  await ctx.route(/basemap\.nationalmap\.gov/, (r) => r.fulfill(tile(IMAGERY_COLORS.usgs)));
+  await ctx.route(/api\.imagery\.hotosm\.org\/stac\/search/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ type: "FeatureCollection", features: [OAM_ITEM] }), headers: { "access-control-allow-origin": "*" } }));
+  await ctx.route(/api\.imagery\.hotosm\.org\/raster\//, (r) => r.fulfill(tile(IMAGERY_COLORS.oam)));
+  await ctx.route(/services\.arcgisonline\.com\/arcgis\/rest\/services\/World_Imagery\/MapServer\/identify/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: [{ layerName: "World Imagery", attributes: { "DATE (YYYYMMDD)": "20251009", "RESOLUTION (M)": "0.34", "ACCURACY (M)": "8.47", DESCRIPTION: "LG02" } }] }), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.mapterhorn\.com\/(\d+)\/(\d+)\/(\d+)\.webp/, (r) => {
     const [z, x, y] = /\/(\d+)\/(\d+)\/(\d+)\.webp/.exec(r.request().url())!.slice(1).map(Number);
     if (z > MAPTERHORN_MAX_ZOOM) return r.fulfill({ status: 404, body: "", headers: { "access-control-allow-origin": "*" } });

@@ -41,7 +41,7 @@ export default function DataSourcesPage() {
       <h2 id="basemaps">Background maps</h2>
       <ul>
         <li>Street map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> styles built on OpenMapTiles.</li>
-        <li>Satellite: <a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener">Esri World Imagery</a> (Esri, Maxar, Earthstar Geographics and the GIS User Community; one metre or better in many places), or <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (10 m, Copernicus Sentinel data 2016) where Esri imagery is not configured. Satellite imagery is only shown on screen and is never part of an export.</li>
+        <li>Satellite (on screen only, never in exports): <a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener">Esri World Imagery</a> (resolution and date per place from Esri&apos;s metadata); <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (10 m); NASA <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">GIBS</a> HLS Sentinel-2 (30 m, one day&apos;s pass); USGS The National Map orthoimagery (1 m NAIP, conterminous US); and <a href="https://openaerialmap.org" target="_blank" rel="noopener">OpenAerialMap</a> drone and aerial surveys where they exist. The comparison tool shows each source&apos;s resolution, date, coverage and credit.</li>
         <li>Place search: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> with Nominatim as a fallback.</li>
       </ul>
 
@@ -55,6 +55,9 @@ export default function DataSourcesPage() {
           <tr><td>ESA WorldCover 2021</td><td>CC BY 4.0</td><td>Credit “© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)”. Exports already include a credit.</td></tr>
           <tr><td>Esri World Imagery</td><td>Esri terms of use</td><td>Only shown on screen with “Powered by Esri” and its providers; it is not part of exports.</td></tr>
           <tr><td>Sentinel-2 cloudless 2016</td><td>CC BY 4.0</td><td>Only shown on screen; it is not part of exports.</td></tr>
+          <tr><td>NASA GIBS (HLS)</td><td>NASA open data</td><td>Only shown on screen.</td></tr>
+          <tr><td>USGS The National Map imagery</td><td>Public domain</td><td>Only shown on screen.</td></tr>
+          <tr><td>OpenAerialMap</td><td>CC BY 4.0</td><td>Only shown on screen, with the survey&apos;s producer.</td></tr>
         </tbody>
       </table>
       <p>Commercial use of your exports is allowed under these licences.</p>

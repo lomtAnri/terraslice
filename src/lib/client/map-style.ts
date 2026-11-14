@@ -11,10 +11,12 @@ const GLYPHS = process.env.NEXT_PUBLIC_MAP_GLYPHS || "https://tiles.openfreemap.
 export type Basemap = "map" | "satellite" | "plain";
 
 export interface SatelliteSource {
-  id: "esri" | "eox" | "custom";
+  /** "esri", "eox" (Sentinel-2 2016), "custom", or an imagery provider id */
+  id: string;
   tiles: string[];
   maxzoom: number;
   attribution: string;
+  bounds?: [number, number, number, number];
 }
 
 /**
@@ -41,7 +43,7 @@ export function satelliteSource(env: { url?: string; arcgisKey?: string } = { ur
     id: "eox",
     tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"],
     maxzoom: 16,
-    attribution: '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (Copernicus Sentinel data 2016)',
+    attribution: 'Sentinel-2 cloudless - <a href="https://s2maps.eu" target="_blank" rel="noopener">https://s2maps.eu</a> by <a href="https://eox.at" target="_blank" rel="noopener">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
   };
 }
 
@@ -56,10 +58,10 @@ export function basemapStyle(kind: Basemap, dark: boolean, sat: SatelliteSource 
       version: 8,
       glyphs: GLYPHS,
       sources: {
-        satellite: { type: "raster", tiles: sat.tiles, tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution },
+        satellite: { type: "raster", tiles: sat.tiles, tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution, ...(sat.bounds ? { bounds: sat.bounds } : {}) },
       },
       // Sentinel-2 at 10 m reads better slightly desaturated; aerial-grade imagery is shown as delivered
-      layers: [{ id: "satellite", type: "raster", source: "satellite", paint: { "raster-saturation": sat.id === "eox" ? -0.1 : 0 } }],
+      layers: [{ id: "satellite", type: "raster", source: "satellite", paint: { "raster-saturation": sat.id === "eox" || sat.id === "s2-2016" ? -0.1 : 0 } }],
     };
   }
   return {
@@ -112,3 +114,37 @@ export const DARK_MAP_PAINT: Record<string, Record<string, string | number>> = {
 
 /** Label colours for the dark map: applied to every symbol layer. */
 export const DARK_MAP_LABELS = { "text-color": "#a7aeb9", "text-halo-color": "#14171c", "text-halo-width": 1.2 };
+
+/** Raster source for one imagery provider (bounds keep tiles from being requested where there are none). */
+export function imagerySource(p: import("@/lib/imagery/providers").ImageryProvider) {
+  return { type: "raster" as const, tiles: p.tiles, tileSize: p.tileSize, maxzoom: p.maxzoom, attribution: p.attribution, ...(p.bounds ? { bounds: p.bounds } : {}) };
+}
+
+/** Raster layer ids used by the comparison: A is drawn full, B is drawn on top and clipped to its side. */
+export const COMPARE_A = "cmp-a";
+export const COMPARE_B = "cmp-b";
+
+/**
+ * Style for comparing two imagery providers in one map: both raster layers are in the style; the
+ * map view clips layer B to the right of the divider (see map-view.tsx). A neutral background shows
+ * where a provider has no tiles.
+ */
+export function compareStyle(a: import("@/lib/imagery/providers").ImageryProvider, b: import("@/lib/imagery/providers").ImageryProvider | null, dark: boolean): StyleSpecification {
+  const sources: StyleSpecification["sources"] = { [COMPARE_A]: imagerySource(a) };
+  const layers: StyleSpecification["layers"] = [
+    { id: "cmp-bg", type: "background", paint: { "background-color": dark ? "#1c2022" : "#e4e1d9" } },
+    { id: COMPARE_A, type: "raster", source: COMPARE_A },
+  ];
+  if (b) {
+    sources[COMPARE_B] = imagerySource(b);
+    // just under full opacity so MapLibre draws it in the translucent pass, where the clip applies
+    layers.push({ id: "cmp-b-bg", type: "background", paint: { "background-color": dark ? "#1c2022" : "#e4e1d9", "background-opacity": 0.996 } });
+    layers.push({ id: COMPARE_B, type: "raster", source: COMPARE_B });
+  }
+  return { version: 8, glyphs: GLYPHS, sources, layers };
+}
+
+/** The Satellite basemap from an imagery provider (the user's preferred one). */
+export function providerSatellite(p: import("@/lib/imagery/providers").ImageryProvider): SatelliteSource {
+  return { id: p.id, tiles: p.tiles, maxzoom: p.maxzoom, attribution: p.attribution, bounds: p.bounds };
+}

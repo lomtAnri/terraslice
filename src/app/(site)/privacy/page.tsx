@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <h2>Payments</h2>
       <p>Paid plans are not on sale yet. When they are, payments will be handled by a payment provider acting as the seller of record; we will receive your plan, its status and renewal date, never your card details.</p>
       <h2>Third-party services</h2>
-      <p>To show maps and terrain, your browser loads tiles directly from OpenFreeMap, Esri (satellite view), EOX, Mapterhorn and Terrain Tiles on AWS, which see your IP address like any website. Place searches and map-layer requests go through our server to Photon, Nominatim and the Overpass API without any information about you.</p>
+      <p>To show maps and terrain, your browser loads tiles directly from OpenFreeMap, Esri, EOX, NASA, USGS and OpenAerialMap (satellite views), Mapterhorn and Terrain Tiles on AWS, which see your IP address like any website. Place searches and map-layer requests go through our server to Photon, Nominatim and the Overpass API without any information about you.</p>
       <h2>Your choices</h2>
       <p>You can change your name, email and password, sign out of other devices, or delete your account at any time from <a href="/account">Account settings</a>. Deleting the account removes your projects, imported files and export history immediately. For anything else, see <a href="/contact">Contact</a>.</p>
     </Prose>

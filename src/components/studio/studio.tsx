@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, ChevronDown, Cloud, CloudOff, Crosshair, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
+import { Box, ChevronDown, Cloud, CloudOff, Columns2, Crosshair, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -32,6 +32,8 @@ import { AreaPanel, type Place } from "./area-panel";
 import { ExportPanel } from "./export-panel";
 import { LayersPanel } from "./layers-panel";
 import { clampArea, MapView, type MapImport, type MapMode, type MapParcel, type MapViewHandle, type Measurement, type ParcelChange } from "./map-view";
+import { BestImageryDialog, CompareBar, ProviderChip, SwipeDivider, useImagery } from "./compare";
+import { providerSatellite } from "@/lib/client/map-style";
 import { ParcelPanel } from "./parcel-panel";
 import { analyzeParcel, fmtLength, type ParcelAnalysis } from "@/lib/geo/parcel";
 import { ImportPanel, type ImportedFile } from "./import-panel";
@@ -123,6 +125,9 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   const [mode, setMode] = useState<MapMode>("idle");
   const [basemap, setBasemap] = useState<Basemap>("map");
   const [view3d, setView3d] = useState(false);
+  const im = useImagery(!!user);
+  const [bestOpen, setBestOpen] = useState(false);
+  const satellite = useMemo(() => providerSatellite(im.preferredProvider), [im.preferredProvider]);
   const [mobilePanel, setMobilePanel] = useState(true);
 
   const [demStatus, setDemStatus] = useState<Status>("idle");
@@ -1591,6 +1596,10 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             buildingHidden={buildingHidden}
             selectedBuilding={selInfo ? selBuilding : null}
             onBuildingClick={(id) => setSelBuilding(tab === "plan" || tab === "sun" ? null : id)}
+            satellite={satellite}
+            compare={im.open ? { mode: im.mode, a: im.a, b: im.b, split: im.split } : null}
+            onImageryStatus={im.setStatus}
+            onViewChange={im.setView}
             onPickPolygon={(pick) => { if (!pick) { toast({ kind: "info", title: "No imported shape there", body: "Click inside a closed shape of a file shown on the map." }); return; } setParcelRing(pick.ring, pick.label); toast({ kind: "success", title: "Parcel picked", body: pick.label }); }}
           />
 
@@ -1640,6 +1649,19 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
 
+          {im.open && tab !== "plan" && tab !== "sun" && !(tab === "analysis" && !analysisMap) && (
+            <>
+              {im.mode === "swipe" && <SwipeDivider split={im.split} onChange={im.setSplit} labelA={im.a.name} labelB={im.b.name} />}
+              <div className="pointer-events-none absolute inset-x-0 bottom-8 z-30 flex justify-center px-3 md:bottom-auto md:top-3">
+                <CompareBar im={im} onClose={() => im.setOpen(false)} onFindBest={() => setBestOpen(true)} />
+              </div>
+              <ProviderChip side="Left" provider={im.a} meta={im.metaFor(im.a)} status={im.status?.a} coverage={im.coverageOf(im.a)} className="absolute left-3 top-[52px] z-20" />
+              <ProviderChip side="Right" provider={im.b} meta={im.metaFor(im.b)} status={im.mode === "swipe" ? im.status?.b : undefined} coverage={im.coverageOf(im.b)}
+                className={cn("absolute z-20", im.mode === "swipe" ? "right-14 top-[52px]" : "left-3 top-[calc(50%+12px)] md:left-[calc(50%+12px)] md:top-[52px]")} />
+              <BestImageryDialog im={im} open={bestOpen} onClose={() => setBestOpen(false)} />
+            </>
+          )}
+
           {mode !== "idle" && (
             <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3">
               <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-fg px-4 py-2 text-sm text-bg shadow-float">
@@ -1659,8 +1681,8 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
 
-          <div className="absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5">
-            <div className="flex rounded-lg border border-border bg-surface/95 p-0.5 shadow-soft backdrop-blur" role="radiogroup" aria-label="Basemap">
+          <div className={cn("absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5", im.open && "hidden")}>
+            <div className={cn("flex rounded-lg border border-border bg-surface/95 p-0.5 shadow-soft backdrop-blur", im.open && "hidden")} role="radiogroup" aria-label="Basemap">
               {([["map", "Map", MapIcon], ["satellite", "Satellite", Cloud], ["plain", "Plain", Square]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" role="radio" aria-checked={basemap === v} onClick={() => setBasemap(v)} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", basemap === v ? "bg-fg text-bg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
                   <Icon className="size-3.5" />{label}
@@ -1668,12 +1690,20 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
               ))}
             </div>
             <div className="flex rounded-lg border border-border bg-surface/95 p-0.5 shadow-soft backdrop-blur">
-              <button type="button" onClick={() => setView3d((v) => !v)} aria-pressed={view3d} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", view3d ? "bg-accent text-accent-fg" : "text-fg hover:bg-surface-2")}>
+              <button type="button" onClick={() => setView3d((v) => !v)} aria-pressed={view3d} disabled={im.open} title={im.open ? "Imagery is compared in the 2D view" : undefined} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-40", view3d ? "bg-accent text-accent-fg" : "text-fg hover:bg-surface-2")}>
                 {view3d ? <Mountain className="size-3.5" /> : <Box className="size-3.5" />}{view3d ? "3D view on" : "3D view"}
               </button>
               <span className="mx-0.5 my-1 w-px bg-border" aria-hidden="true" />
               <button type="button" onClick={() => setMode((m) => (m === "measure" ? "idle" : "measure"))} aria-pressed={mode === "measure"} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", mode === "measure" ? "bg-accent text-accent-fg" : "text-fg hover:bg-surface-2")}>
                 <Ruler className="size-3.5" />Measure
+              </button>
+              <span className="mx-0.5 my-1 w-px bg-border" aria-hidden="true" />
+              <button type="button" onClick={() => {
+                if (im.open) { im.setOpen(false); return; }
+                if (view3d) { setView3d(false); toast({ kind: "info", title: "Comparing in 2D", body: "Swipe compares imagery in the 2D view; 3D is off while comparing." }); }
+                im.setOpen(true);
+              }} aria-pressed={im.open} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", im.open ? "bg-accent text-accent-fg" : "text-fg hover:bg-surface-2")}>
+                <Columns2 className="size-3.5" />Compare
               </button>
             </div>
           </div>
@@ -1711,7 +1741,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
 
-          {!stale && !!preview?.buildings.length && settings.layers.buildings && tab !== "plan" && tab !== "sun" && !(tab === "analysis" && !analysisMap) && !activeSec && mode === "idle" && (
+          {!im.open && !stale && !!preview?.buildings.length && settings.layers.buildings && tab !== "plan" && tab !== "sun" && !(tab === "analysis" && !analysisMap) && !activeSec && mode === "idle" && (
             <div className="pointer-events-none absolute inset-x-3 bottom-8 z-10 flex justify-center">
               <BuildingBar mode={buildingMode} setMode={setBuildingMode} hidden={buildingHidden} setHidden={setBuildingHidden} counts={buildingCounts} />
             </div>

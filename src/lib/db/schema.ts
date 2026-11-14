@@ -12,6 +12,8 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     /** when the current email address was confirmed through a link; null until then */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    /** small per-user choices such as the preferred satellite imagery ({ imagery?: string }) */
+    preferences: jsonb("preferences").$type<{ imagery?: string }>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -6,7 +6,9 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { Projector } from "@/lib/geo/projection";
 import type { Area, LngLat } from "@/lib/geo/types";
 import type { Preview } from "@/lib/engine-protocol";
-import { basemapStyle, DARK_MAP_LABELS, DARK_MAP_PAINT, type Basemap } from "@/lib/client/map-style";
+import { basemapStyle, COMPARE_A, COMPARE_B, compareStyle, DARK_MAP_LABELS, DARK_MAP_PAINT, type Basemap, type SatelliteSource } from "@/lib/client/map-style";
+import type { ImageryProvider } from "@/lib/imagery/providers";
+import { SideMap } from "./compare-side-map";
 import { demTileUrl, registerDemProtocol, setDemWater } from "@/lib/client/dem-protocol";
 import type { Section, Settings } from "@/lib/settings";
 import { MAX_AREA_KM2, MAX_SIDE_M, MIN_SIDE_M } from "@/lib/settings";
@@ -44,6 +46,18 @@ export interface MapImport {
 }
 
 export interface Measurement { points: number; length: number; closed: boolean; area: number; perimeter: number }
+
+/** Two imagery providers compared over the same view: A left (or the left pane), B right. */
+export interface CompareView {
+  mode: "swipe" | "side";
+  a: ImageryProvider;
+  b: ImageryProvider;
+  /** divider position across the map, 0–1 (swipe only) */
+  split: number;
+}
+
+/** Tiles of one compared provider: still loading, and how many failed. */
+export interface ImageryStatus { loading: boolean; failed: number }
 
 export interface MapViewHandle {
   fitArea: (a: Area) => void;
@@ -85,6 +99,41 @@ interface Props {
   selectedBuilding?: string | null;
   /** a building clicked on the map (its id), or null for a click on empty ground */
   onBuildingClick?: (id: string | null) => void;
+  /** imagery for the Satellite basemap (the user's preferred provider) */
+  satellite?: SatelliteSource;
+  /** imagery comparison; replaces the basemap while set */
+  compare?: CompareView | null;
+  onImageryStatus?: (s: { a: ImageryStatus; b: ImageryStatus }) => void;
+  /** the camera moved (centre, zoom); used to look up imagery metadata for the view */
+  onViewChange?: (v: { center: LngLat; zoom: number; bounds: [number, number, number, number] }) => void;
+}
+
+/** Style for the current props: the comparison when one is open, otherwise the chosen basemap. */
+function styleFor(P: { basemap: Basemap; dark: boolean; satellite?: SatelliteSource; compare?: CompareView | null }) {
+  if (P.compare) return compareStyle(P.compare.a, P.compare.mode === "swipe" ? P.compare.b : null, P.dark);
+  return basemapStyle(P.basemap, P.dark, P.satellite);
+}
+
+/**
+ * Swipe clipping: MapLibre draws custom layers in style order inside its render pass, and it only
+ * uses the WebGL scissor test for debug drawing. So a custom layer that turns the scissor on just
+ * below provider B, and one that turns it off just above, clip B (and its blank background) to the
+ * right of the divider while every other layer draws in full. One map, one camera, no copies.
+ */
+function clipLayers(split: { current: number }) {
+  const on = {
+    id: "cmp-clip-on", type: "custom" as const, renderingMode: "2d" as const,
+    render(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+      const w = gl.drawingBufferWidth, x = Math.round(Math.min(1, Math.max(0, split.current)) * w);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(x, 0, Math.max(0, w - x), gl.drawingBufferHeight);
+    },
+  };
+  const off = {
+    id: "cmp-clip-off", type: "custom" as const, renderingMode: "2d" as const,
+    render(gl: WebGLRenderingContext | WebGL2RenderingContext) { gl.disable(gl.SCISSOR_TEST); },
+  };
+  return { on, off };
 }
 
 const SELECTED = "#e5532a";
@@ -134,7 +183,9 @@ function areaFromCorners(p: LngLat, q: LngLat): Area {
 export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
+  const [mapReady, setMapReady] = useState<MlMap | null>(null);
   const latest = useRef(props);
+  const splitRef = useRef(props.compare?.split ?? 0.5);
   /** the basemap's own filters of its road layers, restored when leaving 3D */
   const baseFilters = useRef(new Map<string, FilterSpecification | null>());
   useEffect(() => { latest.current = props; });
@@ -157,7 +208,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
   /** Lift the near-black OpenFreeMap dark style to readable colours. */
   const brightenDark = useCallback((map: MlMap) => {
     const P = latest.current;
-    if (!P.dark || P.basemap !== "map") return;
+    if (!P.dark || P.basemap !== "map" || P.compare) return;
     for (const [id, paint] of Object.entries(DARK_MAP_PAINT)) {
       if (!map.getLayer(id)) continue;
       for (const [k, v] of Object.entries(paint)) {
@@ -179,6 +230,11 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     const P = latest.current;
     baseFilters.current.clear(); // a new style: its own filters
     brightenDark(map);
+    if (P.compare?.mode === "swipe" && map.getLayer(COMPARE_B)) {
+      const { on, off } = clipLayers(splitRef);
+      if (!map.getLayer(on.id)) map.addLayer(on, "cmp-b-bg");
+      if (!map.getLayer(off.id)) map.addLayer(off); // right above provider B: overlays are added after it
+    }
     const add = (id: string, data: GeoJSON.FeatureCollection | GeoJSON.Feature = EMPTY) => { if (!map.getSource(id)) map.addSource(id, { type: "geojson", data }); };
     // elevation tiles go through our protocol, which levels lakes and rivers
     if (!map.getSource("ts-dem")) map.addSource("ts-dem", { type: "raster-dem", tiles: [demTileUrl()], tileSize: 256, maxzoom: 15, encoding: "terrarium", attribution: '<a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a> · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>' });
@@ -456,7 +512,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     registerDemProtocol();
     const map = new MlMap({
       container: box.current,
-      style: basemapStyle(P.basemap, P.dark),
+      style: styleFor(P),
       center: P.area?.center ?? [12, 30],
       zoom: P.area ? 13 : 1.6,
       attributionControl: { compact: true },
@@ -465,6 +521,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       fadeDuration: 0,
     });
     mapRef.current = map;
+    setMapReady(map);
     map.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
     map.addControl(new ScaleControl({ unit: "metric", maxWidth: 120 }), "bottom-left");
     map.on("style.load", addOverlays);
@@ -656,19 +713,55 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       // the double-click's two clicks added the same point twice at most; finish the line there
       if (m.pts.length >= 2) { m.done = true; syncMeasure(); }
     });
-    return () => { map.remove(); mapRef.current = null; };
+    // imagery status for the comparison labels, and the view for metadata lookups
+    const failures = new Map<string, number>();
+    map.on("error", (e) => {
+      const id = (e as unknown as { sourceId?: string }).sourceId;
+      if (id === COMPARE_A || id === COMPARE_B) { failures.set(id, (failures.get(id) ?? 0) + 1); report(); return; }
+      // any listener stops MapLibre's own logging; keep it for everything but compared imagery
+      console.error((e as unknown as { error?: unknown }).error ?? e);
+    });
+    let lastReport = "";
+    const report = () => {
+      const cb = latest.current.onImageryStatus;
+      if (!cb || !latest.current.compare) return;
+      const st = (id: string): ImageryStatus => ({ loading: !!map.getSource(id) && !map.isSourceLoaded(id), failed: failures.get(id) ?? 0 });
+      const s = { a: st(COMPARE_A), b: st(COMPARE_B) };
+      const key = JSON.stringify(s);
+      if (key !== lastReport) { lastReport = key; cb(s); }
+    };
+    map.on("sourcedata", report);
+    map.on("idle", report);
+    map.on("style.load", () => { failures.clear(); report(); });
+    const view = () => {
+      const b = map.getBounds(), c = map.getCenter();
+      // the camera, readable by tests and tools: "lng,lat,zoom"
+      map.getContainer().dataset.camera = `${c.lng.toFixed(5)},${c.lat.toFixed(5)},${map.getZoom().toFixed(2)}`;
+      latest.current.onViewChange?.({ center: [c.lng, c.lat], zoom: map.getZoom(), bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] });
+    };
+    map.on("moveend", view);
+    map.once("load", view);
+    return () => { map.remove(); mapRef.current = null; setMapReady(null); };
   }, [addOverlays, setData, syncArea, syncMeasure, syncParcelDraft]);
 
-  // basemap / theme
-  const styleKey = `${props.basemap}:${props.dark}`;
+  // basemap / theme / satellite provider / comparison
+  const cmp = props.compare;
+  const styleKey = cmp
+    ? `cmp:${cmp.mode}:${props.dark}:${cmp.a.id}:${cmp.a.tiles[0]}:${cmp.mode === "swipe" ? `${cmp.b.id}:${cmp.b.tiles[0]}` : ""}`
+    : `${props.basemap}:${props.dark}:${props.basemap === "satellite" ? props.satellite?.tiles[0] ?? "" : ""}`;
   const lastStyle = useRef(styleKey);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || lastStyle.current === styleKey) return;
     lastStyle.current = styleKey;
     // a full reload (no diff) so "style.load" fires and our overlays are added back
-    map.setStyle(basemapStyle(props.basemap, props.dark), { diff: false });
-  }, [styleKey, props.basemap, props.dark]);
+    map.setStyle(styleFor(latest.current), { diff: false });
+  }, [styleKey]);
+  // moving the divider only repaints: the clip reads the position on the next frame
+  useEffect(() => {
+    splitRef.current = props.compare?.split ?? 0.5;
+    mapRef.current?.triggerRepaint();
+  }, [props.compare?.split]);
 
   useEffect(() => { syncArea(props.area); }, [props.area, syncArea]);
   useEffect(() => { syncPreview(); }, [props.preview, props.layers, syncPreview]);
@@ -731,9 +824,17 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
 
   // MapLibre's stylesheet sets `.maplibregl-map { position: relative }` outside any
   // cascade layer, which beats Tailwind utilities; so position a wrapper instead.
+  const side = props.compare?.mode === "side";
   return (
-    <div className="absolute inset-0">
-      <div ref={box} className="h-full w-full" role="application" aria-label="Map. Use the side panel to set the area; drag the orange handles to resize." />
+    <div className="absolute inset-0 flex flex-col md:flex-row">
+      <div className={side ? "relative h-1/2 w-full md:h-full md:w-1/2" : "relative h-full w-full"}>
+        <div ref={box} className="h-full w-full" role="application" aria-label="Map. Use the side panel to set the area; drag the orange handles to resize." />
+      </div>
+      {side && props.compare && (
+        <div className="relative h-1/2 w-full border-t-2 border-fg md:h-full md:w-1/2 md:border-l-2 md:border-t-0" data-testid="compare-side">
+          <SideMap main={mapReady} provider={props.compare.b} dark={props.dark} />
+        </div>
+      )}
     </div>
   );
 });
