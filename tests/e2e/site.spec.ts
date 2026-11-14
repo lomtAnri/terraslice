@@ -13,6 +13,13 @@ const PAGES = [
   { path: "/refunds", h1: "Refunds and cancellation" },
   { path: "/cookies", h1: "Cookies" },
   { path: "/solutions/dxf-site-plan-export", h1: "DXF site plan export" },
+  { path: "/compare", h1: "Compare TOPOLUMA" },
+  { path: "/compare/topoluma-vs-topoexport", h1: "TOPOLUMA vs TopoExport: an honest comparison" },
+  { path: "/guides", h1: "Guides" },
+  { path: "/guides/export-contour-lines-to-dxf", h1: "How to export contour lines to DXF for AutoCAD and other CAD software" },
+  { path: "/guides/dem-to-dxf-contours", h1: "DEM to DXF: how elevation data becomes CAD contours" },
+  { path: "/guides/terrain-ifc-revit-archicad", h1: "Bringing site terrain into Revit and ArchiCAD with IFC and DXF" },
+  { path: "/guides/choosing-contour-interval", h1: "Choosing a contour interval for a site plan" },
 ];
 
 test.describe("marketing site", () => {
@@ -140,6 +147,48 @@ test.describe("marketing site", () => {
     expect(icon.ok()).toBeTruthy();
     const health = await request.get("/api/health");
     expect(health.ok()).toBeTruthy();
+  });
+
+  test("every sitemap page is indexable, with its own title, description and canonical", async ({ request }) => {
+    const xml = await (await request.get("/sitemap.xml")).text();
+    const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+    expect(paths).toContain("/compare/topoluma-vs-topoexport");
+    expect(paths).toContain("/guides/dem-to-dxf-contours");
+    expect(paths).not.toContain("/login");
+    expect(xml).toMatch(/<lastmod>2026-11-14/);
+    const titles = new Map<string, string>(), descriptions = new Map<string, string>();
+    for (const path of paths) {
+      const html = await (await request.get(path)).text();
+      const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "";
+      const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
+      const canonical = /<link rel="canonical" href="([^"]*)"/.exec(html)?.[1] ?? "";
+      expect(html, `${path} is noindex`).not.toMatch(/<meta name="robots" content="[^"]*noindex/);
+      expect(title, path).toBeTruthy();
+      expect(description.length, `${path} description`).toBeGreaterThan(50);
+      expect(new URL(canonical).pathname.replace(/\/$/, "") || "/", `${path} canonical`).toBe(path.replace(/\/$/, "") || "/");
+      expect(titles.get(title), `${path} repeats the title of ${titles.get(title)}`).toBeUndefined();
+      expect(descriptions.get(description), `${path} repeats the description of ${descriptions.get(description)}`).toBeUndefined();
+      titles.set(title, path); descriptions.set(description, path);
+    }
+  });
+
+  test("structured data: site graph, breadcrumbs and articles", async ({ page }) => {
+    const ld = async (path: string) => {
+      await page.goto(path);
+      return page.locator('script[type="application/ld+json"]').evaluateAll((ss) => ss.map((s) => JSON.parse(s.textContent || "{}")));
+    };
+    const home = await ld("/");
+    const types = home.flatMap((j) => (j["@graph"] ?? [j]).map((x: { "@type": string }) => x["@type"]));
+    expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite", "SoftwareApplication"]));
+    const cmp = await ld("/compare/topoluma-vs-topoexport");
+    const crumbs = cmp.find((j) => j["@type"] === "BreadcrumbList");
+    expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["Home", "Compare", "TOPOLUMA vs TopoExport"]);
+    expect(cmp.find((j) => j["@type"] === "TechArticle").dateModified).toBe("2026-11-14");
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+    await expect(page.getByRole("table")).toContainText("Largest area per export");
+    await expect(page.getByText("not affiliated with or endorsed by TopoExport")).toBeVisible();
+    const guide = await ld("/guides/choosing-contour-interval");
+    expect(guide.find((j) => j["@type"] === "TechArticle").headline).toBe("Choosing a contour interval for a site plan");
   });
 
   test("security headers are set", async ({ request }) => {

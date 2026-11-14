@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { PLANS, type PlanId } from "@/lib/billing/plans";
 import { cn } from "@/lib/cn";
 import { EXPORT_FORMATS, FORMAT_INFO, MAX_AREA_KM2 } from "@/lib/settings";
+import { ldJson, organizationLd, websiteLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -52,19 +53,27 @@ function Eyebrow({ children, center }: { children: React.ReactNode; center?: boo
 }
 
 export default function Home() {
+  // one graph: who publishes the site, the site itself, and the app (free while in beta)
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: SITE.name,
-    applicationCategory: "DesignApplication",
-    operatingSystem: "Web",
-    description: SITE.description,
-    url: SITE.url,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    "@graph": [
+      organizationLd(),
+      websiteLd(),
+      {
+        "@type": "SoftwareApplication",
+        name: SITE.name,
+        applicationCategory: "DesignApplication",
+        operatingSystem: "Web",
+        description: SITE.description,
+        url: SITE.url,
+        publisher: { "@id": `${SITE.url}#organization` },
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      },
+    ],
   };
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
 
       {/* hero */}
       <section className="relative overflow-hidden border-b border-border">

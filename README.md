@@ -43,7 +43,7 @@ It works without an account. Signing up adds saved projects, an export history a
 - **Your own files**: import DXF (ASCII), GeoJSON, KML, KMZ and shapefiles in the Layers tab. Files are saved with the project (gzip-compressed, up to 20 files and 200 MB per project) and come back when it is opened; before signing in they are carried over the sign-in page.
   - Shapefile: choose the .shp with its .dbf, .prj and .cpg together, or a .zip of them. Polygons with holes, lines, points and their attributes; the .prj is read as it is (WGS 84 and UTM zones are recognised by name, anything else goes to proj4 as WKT).
   - DXF: lines, polylines with arcs, arcs, circles, ellipses, splines, texts, hatches, solids and blocks (nested, arrays, attributes, dimensions), with layers and colours. Unsupported entities are listed, never dropped silently.
-  - Choose the source coordinate system: WGS 84, a UTM zone, an EPSG code, a proj4 string, or Terraslice's local systems. It is guessed from the file first.
+  - Choose the source coordinate system: WGS 84, a UTM zone, an EPSG code, a proj4 string, or TOPOLUMA's local systems. It is guessed from the file first.
   - Drawing units are read from the file header.
   - Per-layer visibility and colour, opacity, zoom to the file, and "set the area around this file". The original coordinates are never changed.
 - **Measure**: distance, path length, area and perimeter on the map.
@@ -67,7 +67,7 @@ It works without an account. Signing up adds saved projects, an export history a
   - Site elements: buildings (drawn by their corners, with a height and a hipped or flat roof), single trees and rows of trees (broadleaf, round, conifer or blossom, with canopy size and spacing), and parking rows (bays of a set width and depth along a kerb). Trees go on the Landscape layer, parking on Roads and paths and buildings on Proposed buildings when those layers are there.
   - Any closed shape can be a building or a ground finish: grass, meadow, paving, gravel, asphalt, water, sand, wood deck or soil.
   - Clear the surroundings (X): drag a box to remove the generated trees, the OpenStreetMap buildings or both in one place, or click a single tree. The cleared area is kept as an editable shape on the Landscape layer, so it can be changed, deleted or undone.
-  - Presentation view: the same plan drawn as a finished site plan, with textures fixed to the ground, tree canopies lit from one side, shaded hipped roofs, soft shadows from a chosen light direction and sun height, the surroundings styled to match (OpenStreetMap buildings with their heights and shadows, roads, parks and woods with their trees, water), paper grain, and colour and brightness controls. No Photoshop step is needed for a presentation board; the textures and trees are drawn by Terraslice, not taken from photographs.
+  - Presentation view: the same plan drawn as a finished site plan, with textures fixed to the ground, tree canopies lit from one side, shaded hipped roofs, soft shadows from a chosen light direction and sun height, the surroundings styled to match (OpenStreetMap buildings with their heights and shadows, roads, parks and woods with their trees, water), paper grain, and colour and brightness controls. No Photoshop step is needed for a presentation board; the textures and trees are drawn by TOPOLUMA, not taken from photographs.
   - Import into the plan (toolbar or drag and drop): PNG, JPEG, WEBP, TIFF and SVG as pictures; PDF pages (multi-page, chosen page, 100–300 dpi) sized from their drawing scale; DXF as editable elements with units (mm, cm, m, in, ft) and the file's layers. DWG and 3D files are refused with a clear message. Calibrate (two points and a real distance), Align (point pairs, least squares with residuals), Measure (distance, area), corner resize, white-paper see-through. Pictures are saved with the project and go into the plan's PDF, SVG and images. Details: `docs/SITE-PLAN-EDITOR.md`.
   - Autosave for saved projects (status in the plan toolbar); unsaved work is kept in the browser and offered back.
   - Download: the drawing or the presentation on A4–A0, auto/landscape/portrait, at 1:50–1:10,000 or fitted, as PDF, SVG, PNG or JPEG, with a title strip (title, site, scale, date, drawing number, coordinate note), scale bar and north arrow. The drawing view is fully vector in PDF and SVG (true line weights in mm, selectable text in embedded Noto fonts, SVG layers). The presentation is an image at 72–600 dpi (Draft/Standard/High/Ultra presets) with vector frame and title. The panel warns when the drawing does not fit the chosen scale (and offers the fitting scale or a larger paper) and when the dpi is more than a browser can draw. Surroundings categories and plan layers can be left off the sheet; PNG can have a transparent background; JPEG quality is adjustable. Details: `docs/EXPORT-SYSTEM.md`.
@@ -115,9 +115,9 @@ The launch audit and plans are in `docs/`:
 
 ## Run locally without a database server (Windows, macOS, Linux)
 
-Set `DATABASE_URL=pglite:./.data/pglite` and Terraslice uses [PGlite](https://pglite.dev), an embedded PostgreSQL stored in the `.data` folder. Only Node.js is needed. This mode is meant for one person on one computer, not for a public deployment.
+Set `DATABASE_URL=pglite:./.data/pglite` and TOPOLUMA uses [PGlite](https://pglite.dev), an embedded PostgreSQL stored in the `.data` folder. Only Node.js is needed. This mode is meant for one person on one computer, not for a public deployment.
 
-On Windows, double-click `start-windows.bat`. The first run installs packages, builds the app and creates the database, which takes a few minutes. After that it starts Terraslice at http://localhost:3000; keep the window open while you use it.
+On Windows, double-click `start-windows.bat`. The first run installs packages, builds the app and creates the database, which takes a few minutes. After that it starts TOPOLUMA at http://localhost:3000; keep the window open while you use it.
 
 On macOS or Linux:
 
@@ -152,7 +152,7 @@ INSECURE_COOKIES=1 npm start    # INSECURE_COOKIES only because http://localhost
 | `NEXT_PUBLIC_SITE_URL` | yes in production | Public URL, used for canonical links, sitemap and Open Graph. |
 | `DATABASE_POOL_MAX` | no | Connections per server instance (default 5). |
 | `INSECURE_COOKIES` | no | Set to `1` only to test a production build over plain HTTP. |
-| `OSM_USER_AGENT` | recommended | Identifies your deployment to Overpass, Photon and Nominatim, e.g. `Terraslice/1.0 (contact: you@example.com)`. |
+| `OSM_USER_AGENT` | recommended | Identifies your deployment to Overpass, Photon and Nominatim, e.g. `TOPOLUMA/1.0 (contact: you@example.com)`. |
 | `OVERPASS_URLS` | no | Comma-separated Overpass endpoints, tried in order. |
 | `PHOTON_URL`, `NOMINATIM_URL` | no | Geocoder base URLs. |
 | `NEXT_PUBLIC_TERRAIN_URL` | no | Terrarium-encoded elevation tiles. |

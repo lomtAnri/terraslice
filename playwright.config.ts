@@ -50,6 +50,8 @@ export default defineConfig({
         THROTTLE_SCALE: "50",
         MAIL_DRIVER: "outbox",
         MAIL_OUTBOX_DIR: ".scratch/e2e-outbox",
+        // the leaked-password check calls an outside service; tests run offline
+        PWNED_PASSWORDS: "off",
         // own map data: the manifest comes from the mock server (empty unless a test turns it on)
         GEODATA_URL: "http://localhost:4010/geodata",
         GEODATA_CACHE_SECONDS: "0",

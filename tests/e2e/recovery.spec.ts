@@ -119,6 +119,7 @@ test.describe("email confirmation and password reset", () => {
     for (let i = 0; i < 3; i++) await request.post("/api/auth/forgot", { data: { email: nobody } });
     const limited = await request.post("/api/auth/forgot", { data: { email: nobody } });
     expect(limited.status()).toBe(429);
+    expect(limited.headers()["retry-after"]).toBe("3600");
     con.assertClean();
   });
 });

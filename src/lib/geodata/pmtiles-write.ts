@@ -37,7 +37,7 @@ function serializeDirectory(entries: Entry[]): Uint8Array {
     const prev = entries[i - 1];
     writeVarint(out, i > 0 && e.offset === prev.offset + prev.length ? 0 : e.offset + 1);
   });
-  return gzipSync(new Uint8Array(out), { level: 9 });
+  return gzipSync(new Uint8Array(out), { level: 9, mtime: 0 });
 }
 
 /** Root directory, plus leaf directories when the root alone would be too large. */
@@ -88,7 +88,7 @@ export function writePmtiles(tiles: PmTile[], opts: PmtilesOptions): Uint8Array 
   }
   const tileData = concat(blobs);
   const { root, leaves } = buildDirectories(entries);
-  const metadata = gzipSync(new TextEncoder().encode(JSON.stringify(opts.metadata)), { level: 9 });
+  const metadata = gzipSync(new TextEncoder().encode(JSON.stringify(opts.metadata)), { level: 9, mtime: 0 });
   const zooms = sorted.map((t) => t.z);
   const header = new Uint8Array(127);
   const v = new DataView(header.buffer);

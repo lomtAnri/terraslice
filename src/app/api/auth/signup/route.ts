@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { sendVerification } from "@/lib/auth/emails";
+import { assertNotBreached } from "@/lib/auth/breached";
 import { hashPassword } from "@/lib/auth/password";
 import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { createSession, toPublic } from "@/lib/auth/session";
@@ -14,6 +15,7 @@ export const POST = route(async (req) => {
   await assertNotLimited("signup", `ip:${ip}`, 10, 60, "Too many accounts were created from this network. Please try again later.");
   const existing = await db().select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, body.email)).limit(1);
   if (existing.length) throw new HttpError(409, "An account with this email already exists. Sign in instead.", { email: "An account with this email already exists" });
+  await assertNotBreached(body.password);
   const passwordHash = await hashPassword(body.password);
   let user;
   try {

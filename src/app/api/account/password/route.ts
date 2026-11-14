@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { notify } from "@/lib/auth/emails";
+import { assertNotBreached } from "@/lib/auth/breached";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { destroyOtherSessions } from "@/lib/auth/session";
@@ -17,6 +18,7 @@ export const POST = route(async (req) => {
     await recordAttempt("password", [`user:${user.id}`], false);
     throw new HttpError(403, "Your current password is not correct.", { currentPassword: "This password is not correct" });
   }
+  await assertNotBreached(body.newPassword, "newPassword");
   await db().update(schema.users).set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   await destroyOtherSessions(user.id, sessionId);
   await notify(() => sendMail(passwordChangedMail(user.email, user.name)), "mail.password_changed_failed", user.id);

@@ -53,13 +53,16 @@ export function ForgotForm() {
 
   if (sent) {
     return (
-      <Card title="Check your email">
+      <Card title={sent.delivers ? "Check your email" : "Email is not connected yet"}>
         <div className="flex flex-col items-center gap-3 text-center">
           <MailCheck className="size-10 text-accent" aria-hidden />
-          <p className="text-sm text-muted" data-testid="forgot-sent">
-            If an account uses <strong className="text-fg">{email.trim().toLowerCase()}</strong>, a link to choose a new password is on its way. It works once and expires in 30 minutes.
-          </p>
-          {!sent.delivers && <p className="text-xs text-subtle">This server is not connected to an email service yet: the message was saved in its outbox folder instead of being sent.</p>}
+          {sent.delivers ? (
+            <p className="text-sm text-muted" data-testid="forgot-sent">
+              If an account uses <strong className="text-fg">{email.trim().toLowerCase()}</strong>, a link to choose a new password is on its way. It works once and expires in 30 minutes.
+            </p>
+          ) : (
+            <p className="text-sm text-muted" data-testid="mail-not-connected">This server is not connected to an email service yet, so no reset link could be sent. Please <Link href="/contact" className="font-medium text-accent hover:underline">contact us</Link> if you cannot sign in.</p>
+          )}
           <Link href="/login" className="mt-2 text-sm font-medium text-accent hover:underline">Back to sign in</Link>
         </div>
       </Card>
@@ -163,6 +166,40 @@ export function VerifyEmail({ token, signedIn }: { token: string; signedIn: bool
         <>
           <Notice kind="error">{message}</Notice>
           <ButtonLink href={signedIn ? "/account" : "/login"} variant="outline" className="mt-5 w-full" size="lg">{signedIn ? "Send a new link from your account" : "Sign in to send a new link"}</ButtonLink>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Move the account to a new address: like VerifyEmail, the token is posted once by the page itself. */
+export function ConfirmEmailChange({ token, signedIn }: { token: string; signedIn: boolean }) {
+  const [state, setState] = useState<"working" | "ok" | "error">(token ? "working" : "error");
+  const [message, setMessage] = useState(token ? "" : "This link is not complete. Open the newest link from the email again.");
+  const [email, setEmail] = useState("");
+  const [stillIn, setStillIn] = useState(signedIn);
+  const once = useRef(false);
+  useEffect(() => {
+    if (!token || once.current) return;
+    once.current = true;
+    api<{ user: { email: string }; signedIn: boolean }>("/api/auth/confirm-email", { body: { token } })
+      .then((r) => { setEmail(r.user.email); setStillIn(r.signedIn); setState("ok"); })
+      .catch((err) => { setState("error"); setMessage(err instanceof Error ? err.message : "This link could not be used."); });
+  }, [token]);
+
+  return (
+    <Card title={state === "ok" ? "Email address changed" : state === "working" ? "Changing your email…" : "We could not change your email"}>
+      {state === "working" && <div className="flex justify-center py-4"><Spinner /></div>}
+      {state === "ok" && (
+        <>
+          <Notice kind="ok"><span data-testid="confirm-email-ok">Your account now uses {email}. Other devices were signed out.</span></Notice>
+          <ButtonLink href={stillIn ? "/account" : "/login"} className="mt-5 w-full" size="lg">{stillIn ? "Back to your account" : "Sign in with the new address"}</ButtonLink>
+        </>
+      )}
+      {state === "error" && (
+        <>
+          <Notice kind="error">{message}</Notice>
+          <ButtonLink href={signedIn ? "/account" : "/login"} variant="outline" className="mt-5 w-full" size="lg">{signedIn ? "Go to your account" : "Sign in"}</ButtonLink>
         </>
       )}
     </Card>

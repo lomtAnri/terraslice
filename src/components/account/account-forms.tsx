@@ -27,12 +27,29 @@ function Card({ title, description, children }: { title: string; description: st
   );
 }
 
-export function AccountForms({ user }: { user: PublicUser }) {
+interface SessionRow { id: string; current: boolean; device: string; createdAt: string; expiresAt: string }
+
+const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+export function AccountForms({ user, pendingEmail: initialPending = null, delivers = true }: { user: PublicUser; pendingEmail?: string | null; delivers?: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
 
   const [profile, setProfile] = useState({ name: user.name, email: user.email, currentPassword: "" });
   const emailChanging = profile.email.trim().toLowerCase() !== user.email;
+  const [pending, setPending] = useState<string | null>(initialPending);
+  const [cBusy, setCBusy] = useState(false);
+  const cancelChange = async () => {
+    setCBusy(true);
+    try {
+      await api("/api/account/email-change", { method: "DELETE" });
+      setPending(null);
+      toast({ kind: "success", title: "Email change cancelled", body: `Your account keeps ${user.email}.` });
+    } catch (err) {
+      toast({ kind: "error", title: "Could not cancel", body: err instanceof Error ? err.message : undefined });
+    } finally { setCBusy(false); }
+  };
+
   const [pErr, setPErr] = useState<Record<string, string>>({});
   const [pBusy, setPBusy] = useState(false);
   const saveProfile = async (e: FormEvent) => {
@@ -43,10 +60,13 @@ export function AccountForms({ user }: { user: PublicUser }) {
     if (emailChanging && !profile.currentPassword) return setPErr({ currentPassword: "Enter your current password" });
     setPBusy(true);
     try {
-      await api("/api/account", { method: "PATCH", body: r.data });
-      setProfile({ name: r.data.name, email: r.data.email, currentPassword: "" });
+      const res = await api<{ pendingEmail: string | null; delivers?: boolean }>("/api/account", { method: "PATCH", body: r.data });
+      setProfile({ name: r.data.name, email: user.email, currentPassword: "" });
       setPErr({});
-      toast(emailChanging ? { kind: "success", title: "Email changed", body: "We sent a confirmation link to the new address." } : { kind: "success", title: "Profile saved" });
+      if (res.pendingEmail) setPending(res.pendingEmail);
+      toast(emailChanging
+        ? { kind: "success", title: "Confirm the new address", body: res.delivers === false ? "No email service is connected on this server, so the link was not delivered." : `We sent a link to ${res.pendingEmail}. Your account keeps ${user.email} until you open it.` }
+        : { kind: "success", title: "Profile saved" });
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setPErr(err.fields);
@@ -59,7 +79,7 @@ export function AccountForms({ user }: { user: PublicUser }) {
     setVBusy(true);
     try {
       const r = await api<{ ok: true; already?: boolean; delivers?: boolean }>("/api/account/verify-email", { method: "POST" });
-      toast(r.already ? { kind: "success", title: "Already confirmed" } : { kind: "success", title: "Link sent", body: r.delivers === false ? "Saved to this server's outbox (no email service is connected)." : `Check ${user.email}.` });
+      toast(r.already ? { kind: "success", title: "Already confirmed" } : { kind: "success", title: "Link sent", body: r.delivers === false ? "No email service is connected on this server yet, so the link was not delivered." : `Check ${user.email}.` });
       if (r.already) router.refresh();
     } catch (err) {
       toast({ kind: "error", title: "Could not send the link", body: err instanceof Error ? err.message : undefined });
@@ -86,20 +106,25 @@ export function AccountForms({ user }: { user: PublicUser }) {
     } finally { setWBusy(false); }
   };
 
-  const [sessions, setSessions] = useState<number | null>(null);
-  const [sBusy, setSBusy] = useState(false);
-  useEffect(() => {
-    api<{ active: number }>("/api/account/sessions").then((r) => setSessions(r.active)).catch(() => setSessions(null));
-  }, []);
-  const signOutOthers = async () => {
-    setSBusy(true);
+  const [sessions, setSessions] = useState<SessionRow[] | null>(null);
+  const [sBusy, setSBusy] = useState<string | null>(null);
+  const loadSessions = () => api<{ sessions: SessionRow[] }>("/api/account/sessions").then((r) => setSessions(r.sessions)).catch(() => setSessions(null));
+  useEffect(() => { void loadSessions(); }, []);
+  const endSessions = async (what: "others" | "all" | string) => {
+    setSBusy(what);
     try {
-      await api("/api/account/sessions", { method: "DELETE" });
-      setSessions(1);
-      toast({ kind: "success", title: "Signed out of other devices" });
+      if (what === "others") await api("/api/account/sessions", { method: "DELETE" });
+      else if (what === "all") await api("/api/account/sessions?all=1", { method: "DELETE" });
+      else {
+        const r = await api<{ signedOut?: boolean }>(`/api/account/sessions/${what}`, { method: "DELETE" });
+        if (r.signedOut) what = "all";
+      }
+      if (what === "all") { router.replace("/login"); router.refresh(); return; }
+      toast({ kind: "success", title: what === "others" ? "Signed out of other devices" : "Device signed out" });
+      await loadSessions();
     } catch (err) {
-      toast({ kind: "error", title: "Could not sign out other devices", body: err instanceof Error ? err.message : undefined });
-    } finally { setSBusy(false); }
+      toast({ kind: "error", title: "Could not sign out", body: err instanceof Error ? err.message : undefined });
+    } finally { setSBusy(null); }
   };
 
   const [delOpen, setDelOpen] = useState(false);
@@ -128,8 +153,14 @@ export function AccountForms({ user }: { user: PublicUser }) {
         <form onSubmit={saveProfile} noValidate className="space-y-4">
           <Field label="Name" error={pErr.name}>{(id, d) => <Input id={id} autoComplete="name" value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} aria-invalid={!!pErr.name} aria-describedby={d} />}</Field>
           <Field label="Email" error={pErr.email}>{(id, d) => <Input id={id} type="email" autoComplete="email" value={profile.email} onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value }))} aria-invalid={!!pErr.email} aria-describedby={d} />}</Field>
+          {pending && !emailChanging && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm" data-testid="pending-email">
+              <span>Waiting for confirmation of <strong>{pending}</strong>. Your account uses {user.email} until you open the link we sent there.</span>
+              <Button variant="ghost" size="sm" onClick={cancelChange} loading={cBusy}>Cancel change</Button>
+            </div>
+          )}
           {emailChanging && (
-            <Field label="Password to confirm the change" error={pErr.currentPassword} hint="Needed to move your account to another email address.">
+            <Field label="Password to confirm the change" error={pErr.currentPassword} hint="Needed to move your account to another email address. We will send a link to the new address; nothing changes until you open it.">
               {(id, d) => <Input id={id} type="password" autoComplete="current-password" value={profile.currentPassword} onChange={(e) => setProfile((p) => ({ ...p, currentPassword: e.target.value }))} aria-invalid={!!pErr.currentPassword} aria-describedby={d} />}
             </Field>
           )}
@@ -140,9 +171,9 @@ export function AccountForms({ user }: { user: PublicUser }) {
       <Card title="Email confirmation" description="A confirmed address lets you reset your password if you forget it.">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm" data-testid="email-status">
-            {user.emailVerified ? <span className="text-success">{user.email} is confirmed.</span> : <span>{user.email} is <strong>not confirmed yet</strong>. Open the link we emailed you.</span>}
+            {user.emailVerified ? <span className="text-success">{user.email} is confirmed.</span> : <span>{user.email} is <strong>not confirmed yet</strong>. {delivers ? "Open the link we emailed you." : "Email delivery is not connected on this server yet."}</span>}
           </p>
-          {!user.emailVerified && <Button variant="outline" onClick={resend} loading={vBusy}>Send the link again</Button>}
+          {!user.emailVerified && delivers && <Button variant="outline" onClick={resend} loading={vBusy}>Send the link again</Button>}
         </div>
       </Card>
 
@@ -154,10 +185,23 @@ export function AccountForms({ user }: { user: PublicUser }) {
         </form>
       </Card>
 
-      <Card title="Sessions" description="Devices where you are signed in.">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm">{sessions === null ? "Checking…" : `${sessions} active session${sessions === 1 ? "" : "s"} (including this one)`}</p>
-          <Button variant="outline" onClick={signOutOthers} loading={sBusy} disabled={sessions !== null && sessions <= 1}>Sign out other devices</Button>
+      <Card title="Sessions" description="Devices where you are signed in. Sign out a device you do not recognise, then change your password.">
+        {sessions === null ? <p className="text-sm text-muted">Checking…</p> : (
+          <ul className="divide-y divide-border rounded-xl border border-border" data-testid="session-list">
+            {sessions.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">{s.device}{s.current && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">This device</span>}</p>
+                  <p className="text-xs text-muted">Signed in {when(s.createdAt)} · expires {when(s.expiresAt)}</p>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => endSessions(s.id)} loading={sBusy === s.id} aria-label={`Sign out ${s.device}${s.current ? " (this device)" : ""}`}>Sign out</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => endSessions("others")} loading={sBusy === "others"} disabled={sessions !== null && sessions.length <= 1}>Sign out other devices</Button>
+          <Button variant="outline" onClick={() => endSessions("all")} loading={sBusy === "all"}>Sign out everywhere</Button>
         </div>
       </Card>
 

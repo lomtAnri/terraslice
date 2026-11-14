@@ -94,3 +94,13 @@ Then P2 and P3.
 - Deleting a project keeps its saved files, unlinked. Deleting the account deletes all saved files and their objects.
 - Another user's file answers 404, the same as a missing one. Without object storage the Save buttons are hidden.
 - Tests: `tests/e2e/saved-exports.spec.ts` (R2 mode via `E2E_R2_ENDPOINT`, plus a database-mode check).
+
+## Accounts, email and SEO (14 Nov 2026)
+
+- Email change confirmed by the new address before the account moves (`/confirm-email`, token kind `email-change`); old address notified on request and on change; cancel from the account page.
+- Sessions: device list, end one, sign out others, sign out everywhere.
+- Leaked-password check (HIBP range API, fail-open, `PWNED_PASSWORDS=off`); `Retry-After` on rate limits.
+- Branded email templates (PNG mark, preheader, footer, reply-to); honest UI when no email service is connected; no outbox writes on Vercel.
+- SEO: `/compare`, `/compare/topoluma-vs-topoexport`, `/guides` and four guides; Organization/WebSite/BreadcrumbList/TechArticle structured data; breadcrumbs; sitemap with real `lastmod`; login noindex; better descriptions; Search Console meta via env.
+- Docs: `docs/AUTH_AND_EMAIL.md`, `docs/SEO_STRATEGY.md`, `docs/REMAINING_PRODUCTION_TESTS.md`.
+- Tests: unit 267 passed / 3 skipped (sequential); e2e 79 passed / 4 skipped (R2-only).

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "fflate";
 import { PMTiles, type RangeResponse, type Source } from "pmtiles";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mergeTileFeatures } from "@/lib/geo/osm-tiles";
 import { normalizeOverpass, type OverpassElement } from "@/lib/geo/osm";
 import type { OsmFeature } from "@/lib/geo/types";
@@ -27,7 +27,7 @@ const original = normalizeOverpass(elements);
 function build(features: OsmFeature[]) {
   const tiles = [...assignTiles(features)].map(([k, list]) => {
     const [z, x, y] = k.split("/").map(Number);
-    return { z, x, y, data: gzipSync(encodeTile(list, z, x, y)) };
+    return { z, x, y, data: gzipSync(encodeTile(list, z, x, y), { mtime: 0 }) };
   });
   return writePmtiles(tiles, { bounds: [44.765, 41.675, 44.835, 41.725], metadata: { name: "test", attribution: "© OpenStreetMap contributors" } });
 }
@@ -98,7 +98,7 @@ describe("own map data (PMTiles)", () => {
 
   it("writes leaf directories for large archives and stores identical tiles once", async () => {
     const tiles = [];
-    for (let x = 0; x < 3000; x++) tiles.push({ z: 14, x: 9000 + (x % 60), y: 6000 + Math.floor(x / 60), data: gzipSync(encodeTile([], 14, 0, 0)) });
+    for (let x = 0; x < 3000; x++) tiles.push({ z: 14, x: 9000 + (x % 60), y: 6000 + Math.floor(x / 60), data: gzipSync(encodeTile([], 14, 0, 0), { mtime: 0 }) });
     const archive = writePmtiles(tiles, { bounds: [0, 0, 1, 1], metadata: {} });
     const p = new PMTiles(new MemorySource(archive));
     const h = await p.getHeader();
@@ -114,5 +114,35 @@ describe("own map data (PMTiles)", () => {
     expect(datasetFor(m, [44.79, 41.69, 44.81, 41.70])?.id).toBe("ge-tbilisi-test");
     expect(datasetFor(m, [44.70, 41.69, 44.81, 41.70])?.id).toBe("ge");
     expect(datasetFor(m, [10, 10, 11, 11])).toBeNull();
+  });
+});
+
+describe("reproducible archives", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("identical tiles are identical bytes whatever the clock says, so they are stored once", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-14T10:00:00.900Z"));
+    const a = gzipSync(encodeTile([], 14, 0, 0), { level: 9, mtime: 0 });
+    vi.setSystemTime(new Date("2026-11-14T10:00:07.100Z")); // a later second, as in a long build
+    const b = gzipSync(encodeTile([], 14, 0, 0), { level: 9, mtime: 0 });
+    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
+    // the reason for mtime 0: fflate writes the current time into the gzip header by default
+    const c = gzipSync(encodeTile([], 14, 0, 0), { level: 9 });
+    vi.setSystemTime(new Date("2026-11-14T10:00:09.100Z"));
+    const d = gzipSync(encodeTile([], 14, 0, 0), { level: 9 });
+    expect(Buffer.from(c).equals(Buffer.from(d))).toBe(false);
+  });
+
+  it("the same tiles written at different times give the same archive", async () => {
+    vi.useFakeTimers();
+    const tiles = () => Array.from({ length: 300 }, (_, i) => ({ z: 14, x: 9000 + (i % 30), y: 6000 + Math.floor(i / 30), data: gzipSync(encodeTile([], 14, 0, 0), { mtime: 0 }) }));
+    vi.setSystemTime(new Date("2026-11-14T10:00:00Z"));
+    const first = writePmtiles(tiles(), { bounds: [0, 0, 1, 1], metadata: { name: "test" } });
+    vi.setSystemTime(new Date("2026-11-15T18:30:00Z"));
+    const second = writePmtiles(tiles(), { bounds: [0, 0, 1, 1], metadata: { name: "test" } });
+    expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true);
+    const h = await new PMTiles(new MemorySource(second)).getHeader();
+    expect(h.numTileContents).toBe(1);
   });
 });

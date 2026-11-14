@@ -4,7 +4,7 @@ import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { issueToken, tokenUrl } from "@/lib/auth/tokens";
 import { clientIp, json, readJson, route } from "@/lib/server/http";
 import { log } from "@/lib/server/log";
-import { mailDelivers, resetMail, sendMail } from "@/lib/server/mail";
+import { mailReachable, resetMail, sendMail } from "@/lib/server/mail";
 import { forgotSchema } from "@/lib/validation";
 
 const LIMIT = "Too many reset requests. Wait an hour and try again.";
@@ -30,5 +30,5 @@ export const POST = route(async (req) => {
       log.error("mail.reset_failed", { userId: user.id, error: e });
     }
   }
-  return json({ ok: true, delivers: mailDelivers() });
+  return json({ ok: true, delivers: mailReachable() });
 });

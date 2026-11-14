@@ -1,17 +1,23 @@
 import { and, eq, ne } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { notify, sendVerification } from "@/lib/auth/emails";
+import { notify } from "@/lib/auth/emails";
 import { verifyPassword } from "@/lib/auth/password";
 import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { destroySession, toPublic } from "@/lib/auth/session";
+import { cancelEmailChange, issueToken, tokenUrl } from "@/lib/auth/tokens";
 import { requireApiUser } from "@/lib/server/auth";
 import { HttpError, json, readJson, route } from "@/lib/server/http";
 import { projectObjectKeys } from "@/lib/server/project-files";
 import { userExportKeys } from "@/lib/server/saved-exports";
 import { deleteObjects } from "@/lib/server/storage";
-import { emailChangedMail, sendMail } from "@/lib/server/mail";
+import { emailChangeConfirmMail, emailChangeRequestedMail, mailReachable, sendMail } from "@/lib/server/mail";
 import { deleteAccountSchema, profileSchema } from "@/lib/validation";
 
+/**
+ * Update the profile. The name changes at once. A new email address does not: the account keeps its
+ * current address until the link sent to the new one is opened (so a typo or a stolen session cannot
+ * move the account away), and the current address is told about the request.
+ */
 export const PATCH = route(async (req) => {
   const { user } = await requireApiUser();
   const body = await readJson(req, profileSchema);
@@ -26,25 +32,26 @@ export const PATCH = route(async (req) => {
     }
     const taken = await db().select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.email, body.email), ne(schema.users.id, user.id))).limit(1);
     if (taken.length) throw new HttpError(409, "Another account already uses this email.", { email: "Another account already uses this email" });
+    // without a way to deliver the confirmation link the change could never be completed
+    if (!mailReachable()) throw new HttpError(503, "Changing the email address needs email delivery, which is not connected on this server yet. Your address was not changed.", { email: "Email delivery is not connected yet, so the address cannot be changed" });
+    // at most a few confirmation mails an hour, so the form cannot be used to send mail to strangers
+    await assertNotLimited("email-change", `user:${user.id}`, 5, 60, "Several confirmation links were sent already. Wait an hour and try again.");
+    await recordAttempt("email-change", [`user:${user.id}`], false);
   }
-  let u;
-  try {
-    [u] = await db()
-      .update(schema.users)
-      .set({ name: body.name, email: body.email, updatedAt: new Date(), ...(changing ? { emailVerifiedAt: null } : {}) })
-      .where(eq(schema.users.id, user.id))
-      .returning();
-  } catch (e) {
-    if (e && typeof e === "object" && "code" in e && (e as { code?: string }).code === "23505")
-      throw new HttpError(409, "Another account already uses this email.", { email: "Another account already uses this email" });
-    throw e;
-  }
+  const [u] = await db().update(schema.users).set({ name: body.name, updatedAt: new Date() }).where(eq(schema.users.id, user.id)).returning();
+  let pendingEmail: string | null = null;
   if (changing) {
-    // reset links sent to the old address stop working (they check the address), and the old address is told
-    await notify(() => sendMail(emailChangedMail(user.email, u.name, u.email)), "mail.email_changed_failed", u.id);
-    await sendVerification(u);
+    const token = await issueToken(user.id, "email-change", body.email);
+    pendingEmail = body.email;
+    try {
+      await sendMail(emailChangeConfirmMail(body.email, u.name, tokenUrl("/confirm-email", token)));
+    } catch {
+      await cancelEmailChange(user.id);
+      throw new HttpError(502, "The confirmation email could not be sent right now. Please try again later.");
+    }
+    await notify(() => sendMail(emailChangeRequestedMail(user.email, u.name, body.email)), "mail.email_change_requested_failed", u.id);
   }
-  return json({ user: toPublic(u) });
+  return json({ user: toPublic(u), pendingEmail, delivers: mailReachable() });
 });
 
 export const DELETE = route(async (req) => {

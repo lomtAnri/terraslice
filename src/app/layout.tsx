@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `${SITE.name} — ${SITE.tagline}`, description: SITE.description },
   alternates: { canonical: "/" },
   robots: { index: true, follow: true },
+  // Google Search Console (URL-prefix property); a Domain property is verified with a DNS TXT record instead
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 export const viewport: Viewport = {

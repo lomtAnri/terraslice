@@ -9,6 +9,7 @@ import { SavedFiles } from "@/components/dashboard/saved-files";
 import { requireUser } from "@/lib/auth/session";
 import { db, schema } from "@/lib/db";
 import { formatBytes } from "@/lib/saved-exports";
+import { mailReachable } from "@/lib/server/mail";
 import { savedExportsEnabled, usage } from "@/lib/server/saved-exports";
 
 export const metadata: Metadata = { title: "Projects", robots: { index: false } };
@@ -42,7 +43,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {!user.emailVerified && (
           <p className="mt-4 flex items-start gap-2 rounded-lg border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm text-fg" data-testid="verify-banner">
             <MailWarning className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-            <span>Please confirm your email address with the link we sent to {user.email}. <Link href="/account" className="font-medium underline underline-offset-2 hover:text-accent">Send it again</Link></span>
+            {mailReachable()
+              ? <span>Please confirm your email address with the link we sent to {user.email}. <Link href="/account" className="font-medium underline underline-offset-2 hover:text-accent">Send it again</Link></span>
+              : <span>Your email address {user.email} is not confirmed yet. Email delivery is not connected on this server, so confirmation links cannot be sent at the moment.</span>}
           </p>
         )}
         {o && (

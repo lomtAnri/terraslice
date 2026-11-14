@@ -1,4 +1,4 @@
-# Monthly rebuild of Terraslice's own map data (OpenStreetMap → PMTiles → public R2 bucket).
+# Monthly rebuild of TOPOLUMA's own map data (OpenStreetMap → PMTiles → public R2 bucket).
 # Secrets (repository settings → Secrets and variables → Actions):
 #   R2_ACCOUNT_ID, R2_GEODATA_ACCESS_KEY_ID, R2_GEODATA_SECRET_ACCESS_KEY  (an R2 token for the geodata bucket only)
 # Variables: GEODATA_PUBLIC_URL (public URL of the bucket), GEODATA_BUCKET (default terraslice-geodata)

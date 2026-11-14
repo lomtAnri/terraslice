@@ -44,7 +44,8 @@ async function main() {
     const [z, x, y] = key.split("/").map(Number);
     const mvt = encodeTile(list, z, x, y);
     raw += mvt.length;
-    tiles.push({ z, x, y, data: gzipSync(mvt, { level: 9 }) });
+    // mtime 0: no time in the gzip header, so identical tiles are identical bytes (stored once) and builds are reproducible
+    tiles.push({ z, x, y, data: gzipSync(mvt, { level: 9, mtime: 0 }) });
   }
   const kinds: Record<string, number> = {};
   for (const f of features) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
@@ -53,7 +54,7 @@ async function main() {
   const archive = writePmtiles(tiles, {
     bounds: region.bbox,
     metadata: {
-      name: `Terraslice ${region.name}`, version, built, schema: 1, attribution, license: "ODbL-1.0", source: region.source,
+      name: `TOPOLUMA ${region.name}`, version, built, schema: 1, attribution, license: "ODbL-1.0", source: region.source,
       dataTimestamp: opt("--data-timestamp") ?? null, zooms: [GEODATA_LARGE_ZOOM, GEODATA_ZOOM], extent: GEODATA_EXTENT, kinds,
       vector_layers: [{ id: GEODATA_LAYER, minzoom: GEODATA_LARGE_ZOOM, maxzoom: GEODATA_ZOOM, fields: { id: "String", kind: "String", cls: "String" } }],
     },

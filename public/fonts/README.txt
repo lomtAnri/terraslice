@@ -1,4 +1,4 @@
-Fonts embedded in PDFs made by Terraslice
+Fonts embedded in PDFs made by TOPOLUMA
 
 NotoSans-Regular.ttf, NotoSans-Bold.ttf
   Noto Sans (Latin, Greek, Cyrillic), https://github.com/notofonts/latin-greek-cyrillic

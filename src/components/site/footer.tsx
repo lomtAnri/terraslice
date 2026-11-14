@@ -3,7 +3,7 @@ import { Logo } from "./logo";
 
 const COLS = [
   { title: "Product", links: [["/studio", "Studio"], ["/features", "Features"], ["/pricing", "Pricing"], ["/#formats", "Export formats"], ["/dashboard", "Dashboard"]] },
-  { title: "Resources", links: [["/help", "User guide"], ["/data-sources", "Data & accuracy"], ["/help#cad", "Importing into CAD"], ["/#faq", "FAQ"]] },
+  { title: "Resources", links: [["/help", "User guide"], ["/guides", "Guides"], ["/data-sources", "Data & accuracy"], ["/help#cad", "Importing into CAD"], ["/compare/topoluma-vs-topoexport", "TOPOLUMA vs TopoExport"], ["/#faq", "FAQ"]] },
   { title: "Company", links: [["/contact", "Contact"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds and cancellation"], ["/cookies", "Cookies"], ["/data-sources#licences", "Licences"]] },
 ] as const;
 

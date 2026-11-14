@@ -6,9 +6,10 @@ import { SITE } from "../site";
 
 /** Single-use email links. The token goes in the link; only its SHA-256 is stored. */
 
-export type TokenKind = "reset" | "verify";
+/** reset: choose a new password · verify: confirm the current address · email-change: confirm a new address before the account moves to it */
+export type TokenKind = "reset" | "verify" | "email-change";
 
-export const TOKEN_TTL_MS: Record<TokenKind, number> = { reset: 30 * 60_000, verify: 48 * 3600_000 };
+export const TOKEN_TTL_MS: Record<TokenKind, number> = { reset: 30 * 60_000, verify: 48 * 3600_000, "email-change": 24 * 3600_000 };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -37,4 +38,21 @@ export async function consumeToken(token: string, kind: TokenKind) {
 }
 
 /** Links point at the configured public address, never at the request's Host header. */
-export const tokenUrl = (page: "/reset-password" | "/verify-email", token: string) => `${SITE.url}${page}?token=${token}`;
+export const tokenUrl = (page: "/reset-password" | "/verify-email" | "/confirm-email", token: string) => `${SITE.url}${page}?token=${token}`;
+
+/** The address a pending email change is waiting to be confirmed for, if any. */
+export async function pendingEmailChange(userId: string): Promise<string | null> {
+  const T = schema.authTokens;
+  const [row] = await db()
+    .select({ email: T.email })
+    .from(T)
+    .where(and(eq(T.userId, userId), eq(T.kind, "email-change"), isNull(T.usedAt), gt(T.expiresAt, new Date())))
+    .limit(1);
+  return row?.email ?? null;
+}
+
+/** Cancel a pending email change (the unused links stop working). */
+export async function cancelEmailChange(userId: string): Promise<void> {
+  const T = schema.authTokens;
+  await db().delete(T).where(and(eq(T.userId, userId), eq(T.kind, "email-change"), isNull(T.usedAt)));
+}

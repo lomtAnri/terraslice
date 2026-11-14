@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and publish Terraslice's own map data (used by .github/workflows/geodata.yml; runs locally too).
+# Build and publish TOPOLUMA's own map data (used by .github/workflows/geodata.yml; runs locally too).
 #
 #   REGIONS="ge-tbilisi-test" scripts/geodata/run.sh          # default: geodata/regions.json "build" list
 #

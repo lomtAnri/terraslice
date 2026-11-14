@@ -1,4 +1,4 @@
-"""Extract the OpenStreetMap elements Terraslice uses from an .osm.pbf file, for one bounding box.
+"""Extract the OpenStreetMap elements TOPOLUMA uses from an .osm.pbf file, for one bounding box.
 
 Writes one JSON object per line in the shape of an Overpass `out geom` answer (nodes with lat/lon,
 ways with their node coordinates, multipolygon relations with their member ways' coordinates), so

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings";
-import { projectExists, setupPage, signUp, uniqueEmail } from "./helpers";
+import { latestMail, localPath, mailCount, projectExists, setupPage, signUp, uniqueEmail } from "./helpers";
 
 test.describe("account settings", () => {
   test("updates the profile and rejects an email that is taken", async ({ page, browser }) => {
@@ -32,17 +32,61 @@ test.describe("account settings", () => {
     await save.click();
     await expect(page.getByText("Another account already uses this email")).toBeVisible();
 
+    // the account does not move until the new address is confirmed
     const fresh = uniqueEmail();
+    const before = await page.evaluate(() => fetch("/api/auth/session").then((r) => r.json()));
     await page.getByLabel("Email").fill(fresh.toUpperCase());
     await save.click();
-    await expect(page.getByText("Email changed")).toBeVisible();
+    await expect(page.getByText("Confirm the new address")).toBeVisible();
     await expect(page.getByLabel("Password to confirm the change")).toBeHidden();
-    await expect(save).toBeDisabled();
+    await expect(page.getByTestId("pending-email")).toContainText(fresh);
+    await expect(page.getByLabel("Email")).toHaveValue(before.user.email);
     await page.reload();
     await expect(page.getByLabel("Name")).toHaveValue("Ada Lovelace");
+    await expect(page.getByLabel("Email")).toHaveValue(before.user.email);
+    await expect(page.getByTestId("pending-email")).toContainText(fresh);
+    // the current address is told; the new one gets the link
+    const notice = await latestMail(before.user.email, /Email change requested/);
+    expect(notice.text).toContain(fresh.replace(/^(.).*(@.*)$/, "$1***$2"));
+    const mail = await latestMail(fresh, /Confirm your new email/);
+    expect(mail.link).toContain("/confirm-email?token=");
+    expect(mail.html).toContain("Use this address");
+    expect(mail.html).toContain("/email/topoluma-mark.png");
+
+    await page.goto(localPath(mail.link!));
+    await expect(page.getByTestId("confirm-email-ok")).toContainText(fresh);
+    await page.goto("/account");
     await expect(page.getByLabel("Email")).toHaveValue(fresh);
+    await expect(page.getByTestId("email-status")).toContainText("is confirmed");
+    await expect(page.getByTestId("pending-email")).toHaveCount(0);
     await page.getByRole("button", { name: "Account menu for Ada Lovelace" }).click();
     await expect(page.getByRole("menu").getByText(fresh)).toBeVisible();
+    // the old address hears that the change happened; the link works only once
+    await latestMail(before.user.email, /email address was changed/);
+    const again = await page.evaluate((token) => fetch("/api/auth/confirm-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).then((r) => r.status), new URL(mail.link!).searchParams.get("token"));
+    expect(again).toBe(400);
+    con.assertClean();
+  });
+
+  test("cancels a pending email change", async ({ page }) => {
+    const con = await setupPage(page);
+    const me = await signUp(page, "Carl Cancel");
+    await page.goto("/account");
+    const target = uniqueEmail();
+    await page.getByLabel("Email").fill(target);
+    await page.getByLabel("Password to confirm the change").fill(me.password);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("pending-email")).toContainText(target);
+    const mail = await latestMail(target, /Confirm your new email/);
+    await page.getByRole("button", { name: "Cancel change" }).click();
+    await expect(page.getByText("Email change cancelled")).toBeVisible();
+    await expect(page.getByTestId("pending-email")).toHaveCount(0);
+    // the link no longer works and the account keeps its address
+    await page.goto(localPath(mail.link!));
+    await expect(page.getByText("We could not change your email")).toBeVisible();
+    await page.goto("/account");
+    await expect(page.getByLabel("Email")).toHaveValue(me.email);
+    expect(await mailCount(target)).toBe(1);
     con.assertClean();
   });
 
@@ -60,10 +104,13 @@ test.describe("account settings", () => {
     await page2.waitForURL("**/dashboard");
 
     await page.goto("/account");
-    await expect(page.getByText("2 active sessions (including this one)")).toBeVisible();
+    const list = page.getByTestId("session-list");
+    await expect(list.locator("li")).toHaveCount(2);
+    await expect(list.getByText("This device")).toHaveCount(1);
     await page.getByRole("button", { name: "Sign out other devices" }).click();
     await expect(page.getByText("Signed out of other devices")).toBeVisible();
-    await expect(page.getByText("1 active session (including this one)")).toBeVisible();
+    await expect(list.locator("li")).toHaveCount(1);
+    await expect(list.getByText("This device")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign out other devices" })).toBeDisabled();
     await page2.goto("/dashboard");
     await page2.waitForURL(/\/login\?next=/);
@@ -97,6 +144,41 @@ test.describe("account settings", () => {
     await page2.getByRole("button", { name: "Sign in", exact: true }).click();
     await page2.waitForURL("**/dashboard");
     await ctx2.close();
+    con.assertClean();
+  });
+
+  test("signs out one device, then everywhere", async ({ page, browser }) => {
+    const con = await setupPage(page);
+    const me = await signUp(page);
+    const signIn = async () => {
+      const ctx = await browser.newContext();
+      const p = await ctx.newPage();
+      await p.goto("/login");
+      await p.getByLabel("Email").fill(me.email);
+      await p.getByLabel("Password", { exact: true }).fill(me.password);
+      await p.getByRole("button", { name: "Sign in", exact: true }).click();
+      await p.waitForURL("**/dashboard");
+      return { ctx, p };
+    };
+    const a = await signIn(), b = await signIn();
+    await page.goto("/account");
+    const list = page.getByTestId("session-list");
+    await expect(list.locator("li")).toHaveCount(3);
+    // end one other device by its row
+    const other = list.locator("li").filter({ hasNotText: "This device" }).first();
+    await other.getByRole("button", { name: /^Sign out/ }).click();
+    await expect(page.getByText("Device signed out")).toBeVisible();
+    await expect(list.locator("li")).toHaveCount(2);
+    const status = async (p: typeof page) => p.evaluate(() => fetch("/api/account/sessions").then((r) => r.status));
+    const left = [await status(a.p), await status(b.p)].sort();
+    expect(left).toEqual([200, 401]);
+    // everywhere, including this browser
+    await page.getByRole("button", { name: "Sign out everywhere" }).click();
+    await page.waitForURL(/\/login/);
+    expect(await status(a.p)).toBe(401);
+    expect(await status(b.p)).toBe(401);
+    expect(await status(page)).toBe(401);
+    await a.ctx.close(); await b.ctx.close();
     con.assertClean();
   });
 

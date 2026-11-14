@@ -2,6 +2,7 @@ import { ArrowRight, Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { ButtonLink } from "@/components/ui/button";
 import { SITE } from "@/lib/site";
 import { solutionBySlug, SOLUTIONS } from "@/lib/solutions";
@@ -21,6 +22,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
   const s = solutionBySlug((await params).slug);
   if (!s) notFound();
   const others = SOLUTIONS.filter((x) => x.slug !== s.slug).slice(0, 4);
+  // HowTo no longer earns rich results in Google, but it still describes the steps on the page accurately
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "HowTo",
@@ -31,8 +33,8 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
   return (
     <article className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <p className="text-sm font-medium text-accent"><Link href="/features" className="hover:underline">Features</Link></p>
-      <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{s.title}</h1>
+      <Breadcrumbs items={[{ name: "Features", href: "/features" }, { name: s.title, href: `/solutions/${s.slug}` }]} />
+      <h1 className="mt-6 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{s.title}</h1>
       <p className="mt-4 text-lg text-muted">{s.intro}</p>
       <div className="mt-6 flex flex-wrap gap-3">
         <ButtonLink href="/studio" size="lg">Try it in the studio <ArrowRight className="size-4" /></ButtonLink>
@@ -60,6 +62,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
       <h2 className="mt-14 text-xl font-semibold tracking-tight">Related</h2>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
         {others.map((o) => <li key={o.slug}><Link href={`/solutions/${o.slug}`} className="text-sm font-medium text-accent hover:underline">{o.title}</Link></li>)}
+        <li><Link href="/guides" className="text-sm font-medium text-accent hover:underline">Guides: contours, DEM, CAD and BIM workflows</Link></li>
       </ul>
     </article>
   );

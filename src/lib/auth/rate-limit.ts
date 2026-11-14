@@ -10,7 +10,11 @@ export async function assertNotLimited(kind: string, key: string, max: number, w
     .select({ n: count() })
     .from(schema.authAttempts)
     .where(and(eq(schema.authAttempts.kind, kind), eq(schema.authAttempts.key, key), eq(schema.authAttempts.success, false), gt(schema.authAttempts.createdAt, since)));
-  if ((row?.n ?? 0) >= max) throw new HttpError(429, message);
+  if ((row?.n ?? 0) >= max) {
+    const err = new HttpError(429, message);
+    err.headers = { "Retry-After": String(windowMinutes * 60) };
+    throw err;
+  }
 }
 
 export async function recordAttempt(kind: string, keys: string[], success: boolean) {

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { notify } from "@/lib/auth/emails";
+import { assertNotBreached } from "@/lib/auth/breached";
 import { hashPassword } from "@/lib/auth/password";
 import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { createSession, destroyAllSessions, toPublic } from "@/lib/auth/session";
@@ -14,6 +15,8 @@ export const POST = route(async (req) => {
   const body = await readJson(req, resetSchema);
   const ip = clientIp(req);
   await assertNotLimited("reset-use", `ip:${ip}`, 20, 60, "Too many attempts. Wait an hour and try again.");
+  // checked before the link is used up, so a refused password does not cost the user the link
+  await assertNotBreached(body.password);
   const t = await consumeToken(body.token, "reset");
   if (!t) {
     await recordAttempt("reset-use", [`ip:${ip}`], false);

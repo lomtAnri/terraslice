@@ -197,13 +197,13 @@ export const authAttempts = pgTable(
   (t) => [index("auth_attempts_key_idx").on(t.kind, t.key, t.createdAt)],
 );
 
-/** Single-use links sent by email: password reset and email verification. Only the SHA-256 of the token is stored. */
+/** Single-use links sent by email: password reset, email verification and confirming a new address. Only the SHA-256 of the token is stored. */
 export const authTokens = pgTable(
   "auth_tokens",
   {
     id: text("id").primaryKey(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"reset" | "verify">().notNull(),
+    kind: text("kind").$type<"reset" | "verify" | "email-change">().notNull(),
     /** the address the link was sent to; a verification only counts for this address */
     email: text("email").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
