@@ -1,5 +1,5 @@
 /**
- * Mapbox Vector Tile (MVT 2.1) encoding and decoding for Terraslice's own map data.
+ * Mapbox Vector Tile (MVT 2.1) encoding and decoding for TOPOLUMA's own map data.
  *
  * Features are written WITHOUT clipping: a feature that touches a tile is stored whole in that
  * tile (coordinates may lie outside the tile's extent, which the format allows), so a reader that

@@ -5,7 +5,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { PLANS, type PlanId } from "@/lib/billing/plans";
 import { cn } from "@/lib/cn";
 
-export const metadata: Metadata = { title: "Pricing", description: "Terraslice is free during the beta. These are the plans planned for launch: Free, Pro and Studio.", alternates: { canonical: "/pricing" } };
+export const metadata: Metadata = { title: "Pricing", description: "TOPOLUMA is free during the beta. These are the plans planned for launch: Free, Pro and Studio.", alternates: { canonical: "/pricing" } };
 
 const ORDER: PlanId[] = ["free", "pro", "studio"];
 
@@ -18,7 +18,7 @@ export default function PricingPage() {
         {live ? (
           <p className="mt-4 text-lg text-muted">Start free. Upgrade when you need more projects and every format.</p>
         ) : (
-          <p className="mt-4 text-lg text-muted" data-testid="pricing-beta">Everything is free while Terraslice is in beta. The plans below are planned for launch and are <strong className="text-fg">not on sale yet</strong>; nothing will be charged without your explicit agreement.</p>
+          <p className="mt-4 text-lg text-muted" data-testid="pricing-beta">Everything is free while TOPOLUMA is in beta. The plans below are planned for launch and are <strong className="text-fg">not on sale yet</strong>; nothing will be charged without your explicit agreement.</p>
         )}
       </header>
       <div className="mt-12 grid gap-5 lg:grid-cols-3">

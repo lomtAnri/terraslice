@@ -20,7 +20,7 @@ export function overpassEndpoints(): string[] {
 const CACHE_DAYS = 7;
 const MAX_CACHE_BYTES = 8_000_000;
 const MAX_FEATURES = 150_000;
-const USER_AGENT = process.env.OSM_USER_AGENT || "Terraslice/1.0 (site context exporter)";
+const USER_AGENT = process.env.OSM_USER_AGENT || "TOPOLUMA/1.0 (site context exporter)";
 
 export interface OsmResult {
   features: OsmFeature[];

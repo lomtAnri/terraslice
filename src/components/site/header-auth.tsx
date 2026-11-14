@@ -21,13 +21,15 @@ export function HeaderAuth({ nav }: { nav: { href: string; label: string }[] }) 
     <>
       {user ? (
         <>
-          <ButtonLink href="/dashboard" variant="ghost" size="sm" className="hidden sm:inline-flex">Dashboard</ButtonLink>
-          <ButtonLink href="/studio" size="sm" className="hidden sm:inline-flex">Open studio</ButtonLink>
+          <span className="hidden gap-1.5 sm:flex">
+            <ButtonLink href="/dashboard" variant="ghost" size="sm">Dashboard</ButtonLink>
+            <ButtonLink href="/studio" size="sm">Open studio</ButtonLink>
+          </span>
           <UserMenu user={user} />
         </>
       ) : (
         <>
-          <ButtonLink href="/login" variant="ghost" size="sm" className={`hidden sm:inline-flex ${user === undefined ? "invisible" : ""}`}>Sign in</ButtonLink>
+          <span className={`hidden sm:flex ${user === undefined ? "invisible" : ""}`}><ButtonLink href="/login" variant="ghost" size="sm">Sign in</ButtonLink></span>
           <ButtonLink href="/studio" size="sm">Open studio</ButtonLink>
         </>
       )}

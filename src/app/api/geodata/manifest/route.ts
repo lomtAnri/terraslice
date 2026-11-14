@@ -4,7 +4,7 @@ import { log } from "@/lib/server/log";
 export const dynamic = "force-dynamic";
 
 /**
- * The list of Terraslice's own map data regions (PMTiles in public object storage, GEODATA_URL).
+ * The list of TOPOLUMA's own map data regions (PMTiles in public object storage, GEODATA_URL).
  * Without GEODATA_URL, or when the manifest cannot be read, the list is empty and the studio uses
  * Overpass and vector tiles as before. The browser reads the tiles themselves straight from storage.
  */

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { setupPage } from "./helpers";
 
 const PAGES = [
-  { path: "/", h1: /Site context for any place on Earth/ },
+  { path: "/", h1: /Terrain intelligence for every site/ },
   { path: "/help", h1: "User guide" },
   { path: "/data-sources", h1: "Data sources and accuracy" },
   { path: "/privacy", h1: "Privacy" },
@@ -23,7 +23,7 @@ test.describe("marketing site", () => {
       expect(res?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(p.h1);
-      await expect(page).toHaveTitle(/Terraslice/);
+      await expect(page).toHaveTitle(/TOPOLUMA/);
       expect(await page.locator('meta[name="description"]').getAttribute("content")).toBeTruthy();
       expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBeTruthy();
       await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -72,7 +72,7 @@ test.describe("marketing site", () => {
     // Back returns to the landing page even though the previous entry was an in-page link
     await page.goBack();
     await expect(page).toHaveURL(/\/#formats$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Site context/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Terrain intelligence/);
     await page.goForward();
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     await page.goBack();

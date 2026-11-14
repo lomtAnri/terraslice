@@ -15,8 +15,8 @@ export function ThemeToggle({ className }: { className?: string }) {
   const Icon = !mounted ? Sun : theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
   const label = !mounted ? "Toggle theme" : `Theme: ${theme}. Switch to ${next}`;
   return (
-    <button type="button" onClick={() => setTheme(next)} className={cn("inline-flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg", className)} aria-label={label} title={label}>
-      <Icon className="size-[18px]" />
+    <button type="button" onClick={() => setTheme(next)} className={cn("inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg", className)} aria-label={label} title={label}>
+      <Icon className="size-4" />
     </button>
   );
 }

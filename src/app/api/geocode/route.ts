@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 const PHOTON = process.env.PHOTON_URL || "https://photon.komoot.io";
 const NOMINATIM = process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org";
-const UA = process.env.OSM_USER_AGENT || "Terraslice/1.0 (site context exporter)";
+const UA = process.env.OSM_USER_AGENT || "TOPOLUMA/1.0 (site context exporter)";
 
 export interface Place { label: string; name: string; center: [number, number]; bbox?: [number, number, number, number]; kind: string }
 

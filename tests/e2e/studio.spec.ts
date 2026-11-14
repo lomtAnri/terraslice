@@ -75,7 +75,7 @@ test.describe("studio", () => {
     const dl = page.waitForEvent("download");
     await page.getByRole("button", { name: /Download 7 formats/ }).click();
     const zip = await dl;
-    expect(zip.suggestedFilename()).toBe("freedom-square_terraslice.zip");
+    expect(zip.suggestedFilename()).toBe("freedom-square_topoluma.zip");
     const files = unzipSync(readFileSync((await zip.path())!));
     expect(Object.keys(files).sort()).toEqual([
       "README.txt", "freedom-square_plan.dxf", "freedom-square_layers.geojson", "freedom-square_model.obj",
@@ -554,7 +554,7 @@ test.describe("studio", () => {
     const projects = page.getByRole("region", { name: /^Projects/ });
     await expect(projects.getByRole("link", { name: "Old town study" })).toBeVisible();
     await expect(page.getByText("Freedom Square, Tbilisi, Georgia")).toBeVisible();
-    await expect(page.getByRole("cell", { name: /old-town-study_terraslice\.zip/ })).toBeVisible();
+    await expect(page.getByRole("cell", { name: /old-town-study_topoluma\.zip/ })).toBeVisible();
 
     // search, filter, sort
     await page.getByLabel("Search projects").fill("zzz");

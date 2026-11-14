@@ -51,8 +51,8 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
 
   const isSignup = mode === "signup";
   return (
-    <div className="rounded-2xl border border-border bg-surface p-7 shadow-float sm:p-8">
-      <h1 className="text-2xl font-semibold tracking-tight">{isSignup ? "Create your account" : "Welcome back"}</h1>
+    <div className="sm:rounded-2xl sm:border sm:border-border sm:bg-surface sm:p-8 sm:shadow-soft lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+      <h1 className="text-[26px] font-semibold tracking-[-0.025em]">{isSignup ? "Create your account" : "Welcome back"}</h1>
       <p className="mt-1.5 text-sm text-muted">{isSignup ? "Save projects and keep your export history. Free while in beta." : "Sign in to open your saved sites."}</p>
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         {isSignup && (
@@ -80,7 +80,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
         <Button type="submit" className="w-full" size="lg" loading={busy}>{isSignup ? "Create account" : "Sign in"}</Button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
-        {isSignup ? "Already have an account? " : "New to Terraslice? "}
+        {isSignup ? "Already have an account? " : "New to TOPOLUMA? "}
         <Link href={`${isSignup ? "/login" : "/signup"}${next ? `?next=${encodeURIComponent(target)}` : ""}`} className="font-medium text-accent hover:underline">
           {isSignup ? "Sign in" : "Create an account"}
         </Link>

@@ -19,7 +19,7 @@ export function Menu({ trigger, children, align = "end", label }: { trigger: (p:
     <div ref={ref} className="relative">
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && (
-        <div role="menu" aria-label={label} className={cn("absolute z-50 mt-1.5 min-w-48 animate-fade-in rounded-xl border border-border bg-surface p-1 shadow-float", align === "end" ? "right-0" : "left-0")}>
+        <div role="menu" aria-label={label} className={cn("absolute z-50 mt-1.5 min-w-52 animate-fade-in rounded-xl border border-border bg-surface p-1 shadow-float", align === "end" ? "right-0" : "left-0")}>
           {children(() => setOpen(false))}
         </div>
       )}
@@ -34,7 +34,7 @@ export function MenuItem({ children, onClick, danger, icon, disabled }: { childr
       role="menuitem"
       disabled={disabled}
       onClick={onClick}
-      className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors disabled:opacity-50", danger ? "text-danger hover:bg-danger-soft" : "text-fg hover:bg-surface-2")}
+      className={cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors disabled:opacity-50", danger ? "text-danger hover:bg-danger-soft" : "text-fg hover:bg-surface-2")}
     >
       {icon && <span className="text-muted [&>svg]:size-4">{icon}</span>}
       {children}

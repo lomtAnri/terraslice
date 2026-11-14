@@ -217,7 +217,7 @@ async function handle(req: EngineRequest, report: (f: number) => void): Promise<
       try { files = await exportScene(ctx, req.formats); } catch (e) { if (e instanceof LayoutError) throw new UserError(e.message); throw e; }
       if (req.zip && files.length > 1) {
         const all = [...files, readme(ctx, files)];
-        files = [{ name: `${slug(req.title)}_terraslice.zip`, mime: "application/zip", data: zipFiles(all) }];
+        files = [{ name: `${slug(req.title)}_topoluma.zip`, mime: "application/zip", data: zipFiles(all) }];
       }
       const out = files.map(toOut);
       return { res: { type: "export", files: out }, transfer: out.map((f) => f.data) };

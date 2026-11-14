@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
 import { timeAgo } from "@/lib/format";
 import type { ProjectDto } from "@/lib/project-types";
+import { EmptyState } from "@/components/ui/card";
 import { formatBytes, KIND_LABELS, SAVED_EXPORT_TYPES, type SavedExportDto, type SavedExportUsage } from "@/lib/saved-exports";
 
 /** Fired when projects change elsewhere on the page (a deleted project leaves its files unlinked). */
@@ -86,8 +87,8 @@ export function SavedFiles() {
     <section aria-labelledby="saved-h" data-testid="saved-files">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 id="saved-h" className="text-lg font-semibold">Saved files</h2>
-          <p className="text-sm text-muted">Exports you kept with “Save to my files”. They stay until you delete them.</p>
+          <h2 id="saved-h" className="text-[17px] font-semibold tracking-tight">Saved files</h2>
+          <p className="mt-1 text-[13px] text-muted">Exports you kept with “Save to my files”. They stay until you delete them.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Select aria-label="Filter saved files by project" value={project} onChange={(e) => setProject(e.target.value)} className="sm:w-48">
@@ -103,12 +104,12 @@ export function SavedFiles() {
       </div>
 
       {u && (
-        <div className="mt-4" data-testid="saved-usage">
+        <div className="mt-4 rounded-xl border border-border bg-surface px-4 py-3" data-testid="saved-usage">
           <div className="flex justify-between text-xs text-muted">
-            <span><span className="font-medium text-fg">{formatBytes(u.used)}</span> of {formatBytes(u.limit)} used · {u.count} {u.count === 1 ? "file" : "files"}</span>
+            <span><span className="font-mono font-medium text-fg">{formatBytes(u.used)}</span> of {formatBytes(u.limit)} used · {u.count} {u.count === 1 ? "file" : "files"}</span>
             <span>{formatBytes(Math.max(0, u.limit - u.used))} left · up to {formatBytes(u.fileLimit)} per file</span>
           </div>
-          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Saved files storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-label="Saved files storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
             <div className={share > 0.9 ? "h-full bg-danger" : share > 0.75 ? "h-full bg-warning" : "h-full bg-accent"} style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} />
           </div>
           {share > 0.9 && <p className="mt-1.5 text-xs text-danger">Almost full. Delete saved files you no longer need to make room for new ones.</p>}
@@ -123,36 +124,33 @@ export function SavedFiles() {
         ) : !data.enabled && data.files.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted">Saving files is not available on this server. Downloads work as usual.</p>
         ) : data.files.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 p-10 text-center">
-            <CloudUpload className="size-6 text-subtle" />
-            <p className="text-sm text-muted">{project || ext ? "No saved files match these filters." : "Use “Save to my files” next to any download in the studio to keep a file here."}</p>
-          </div>
+          <EmptyState icon={<CloudUpload />} title={project || ext ? "No saved files match these filters" : "No saved files yet"} body={project || ext ? undefined : "Use “Save to my files” next to any download in the studio to keep a file here."} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="border-b border-border bg-surface-2 text-left text-xs uppercase tracking-wide text-subtle">
+            <table className="w-full min-w-[760px] text-[13px]">
+              <thead className="border-b border-border bg-surface-2/60 text-left">
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">File</th>
-                  <th className="px-4 py-2.5 font-medium">Format</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Size</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Saved</th>
-                  <th className="px-4 py-2.5 font-medium">Project</th>
+                  <th className="eyebrow px-4 py-2.5 font-normal">File</th>
+                  <th className="eyebrow px-4 py-2.5 font-normal">Format</th>
+                  <th className="eyebrow px-4 py-2.5 text-right font-normal">Size</th>
+                  <th className="eyebrow px-4 py-2.5 text-right font-normal">Saved</th>
+                  <th className="eyebrow px-4 py-2.5 font-normal">Project</th>
                   <th className="px-4 py-2.5 text-right font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data.files.map((f) => (
-                  <tr key={f.id} data-testid="saved-file">
+                  <tr key={f.id} data-testid="saved-file" className="transition-colors hover:bg-surface-2/50">
                     <td className="max-w-[280px] px-4 py-3">
                       <p className="truncate font-medium" title={f.name}>{f.name}</p>
                       <p className="truncate text-xs text-subtle" title={f.note ?? undefined}>{KIND_LABELS[f.kind]}{f.note ? ` · ${f.note}` : ""}</p>
                     </td>
-                    <td className="px-4 py-3"><span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] uppercase text-muted">{f.ext}</span></td>
-                    <td className="px-4 py-3 text-right tabular-nums text-muted">{formatBytes(f.sizeBytes)}</td>
+                    <td className="px-4 py-3"><span className="rounded border border-border bg-surface-2/60 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">{f.ext}</span></td>
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-muted">{formatBytes(f.sizeBytes)}</td>
                     <td className="px-4 py-3 text-right text-muted" title={new Date(f.createdAt).toLocaleString()}>{timeAgo(f.createdAt)}</td>
                     <td className="px-4 py-3">
                       {f.projectId && f.projectName
-                        ? <Link href={`/studio/${f.projectId}`} className="text-accent hover:underline">{f.projectName}</Link>
+                        ? <Link href={`/studio/${f.projectId}`} className="inline-flex items-center gap-1.5 text-fg hover:text-accent"><span className="size-1.5 rounded-full bg-accent" />{f.projectName}</Link>
                         : <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-subtle">Unlinked</span>}
                     </td>
                     <td className="px-4 py-3">

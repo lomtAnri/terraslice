@@ -34,7 +34,7 @@ export interface CardInfo {
 }
 
 const INK = "#1d1f23", GREY = "#5b6068", FAINT = "#8a8f96";
-const ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL) · Elevation © Mapterhorn, Copernicus · Terraslice";
+const ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL) · Elevation © Mapterhorn, Copernicus · TOPOLUMA";
 /** context ring: faded map from the circle out to this multiple of the radius */
 const RING = 1.25;
 
@@ -400,7 +400,7 @@ const FILL = PDFOperator.of(PDFOperatorNames.FillNonZero);
 export async function pagePdf(p: Page, title: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(latin(title));
-  doc.setCreator("Terraslice");
+  doc.setCreator("TOPOLUMA");
   const page = doc.addPage([p.W * MM, p.H * MM]);
   const fonts = await embedFonts(doc);
   const X = (x: number) => x * MM, Y = (y: number) => (p.H - y) * MM;

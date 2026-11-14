@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Prose } from "@/components/site/prose";
 
-export const metadata: Metadata = { title: "Cookies", description: "The one cookie Terraslice uses, and what is kept in your browser.", alternates: { canonical: "/cookies" } };
+export const metadata: Metadata = { title: "Cookies", description: "The one cookie TOPOLUMA uses, and what is kept in your browser.", alternates: { canonical: "/cookies" } };
 
 export default function CookiesPage() {
   return (
-    <Prose title="Cookies" intro="Terraslice uses one cookie, only to keep you signed in. There are no advertising or analytics cookies, so there is no cookie banner." updated="9 November 2026">
+    <Prose title="Cookies" intro="TOPOLUMA uses one cookie, only to keep you signed in. There are no advertising or analytics cookies, so there is no cookie banner." updated="9 November 2026">
       <table>
         <thead><tr><th>Name</th><th>Purpose</th><th>Set when</th><th>Lasts</th></tr></thead>
         <tbody>

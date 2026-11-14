@@ -23,7 +23,7 @@ export function MobileNav({ items, signedIn }: { items: { href: string; label: s
         {open ? <X className="size-5" /> : <MenuIcon className="size-5" />}
       </button>
       {open && (
-        <div id="mobile-nav" className="fixed inset-x-0 bottom-0 top-16 z-40 animate-fade-in overflow-y-auto border-t border-border bg-bg px-4 pb-8 pt-4">
+        <div id="mobile-nav" className="fixed inset-x-0 bottom-0 top-14 z-40 animate-fade-in overflow-y-auto border-t border-border bg-bg px-4 pb-8 pt-4">
           <nav aria-label="Mobile" className="flex flex-col">
             {items.map((n) => (
               <a key={n.href} href={n.href} onClick={() => setOpen(false)} className="border-b border-border py-3.5 text-base text-fg">

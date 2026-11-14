@@ -34,7 +34,7 @@ test.describe("saved exports", () => {
     await page.getByRole("tab", { name: "Export" }).click();
     const dl = page.waitForEvent("download");
     await page.getByRole("button", { name: /^Download 2 formats/ }).click();
-    expect((await dl).suggestedFilename()).toBe("saved-files-study_terraslice.zip");
+    expect((await dl).suggestedFilename()).toBe("saved-files-study_topoluma.zip");
     await page.getByRole("button", { name: "Save the .zip to my files" }).click();
     await savedCount(me.email, 1);
 
@@ -100,7 +100,7 @@ test.describe("saved exports", () => {
     const files = page.getByTestId("saved-files");
     const item = files.getByTestId("saved-file");
     await expect(item).toHaveCount(1);
-    await expect(item).toContainText("linking-study_terraslice.zip");
+    await expect(item).toContainText("linking-study_topoluma.zip");
     await expect(item).toContainText("Linking study");
     await expect(files.getByTestId("saved-usage")).toContainText(/of 1\.00 GB used · 1 file/);
 

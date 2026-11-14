@@ -112,7 +112,7 @@ export function chromeLayer(g: SheetGeometry, t: SheetText): VLayer {
   items.push({ t: "text", x: M, y: ty + 2 * k, text: t.title || "Site plan", size: 5.2 * k, bold: true });
   const line2 = [t.site, `Scale 1:${g.scale.toLocaleString("en-US")} at ${g.paper}`, t.date, t.number && `Drawing ${t.number}`].filter(Boolean).join(" · ");
   items.push({ t: "text", x: M, y: ty + 8 * k, text: line2, size: 3 * k, color: "#5b6068" });
-  const credits = [t.crs, t.osm ? "Surroundings © OpenStreetMap contributors (ODbL)" : "", "Terraslice"].filter(Boolean).join(" · ");
+  const credits = [t.crs, t.osm ? "Surroundings © OpenStreetMap contributors (ODbL)" : "", "TOPOLUMA"].filter(Boolean).join(" · ");
   items.push({ t: "text", x: M, y: ty + 12 * k, text: credits, size: 2.2 * k, color: "#8a8f96" });
   // scale bar: four segments, a round length about 60 mm (scaled) long
   const L = niceLength((60 * k * g.scale) / 1000);
@@ -421,7 +421,7 @@ class PdfPainter {
 /** A one-page PDF with vector paths and real text in embedded fonts. */
 export async function toPdf(doc: VDoc): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(doc.title); pdf.setCreator("Terraslice"); pdf.setProducer("Terraslice");
+  pdf.setTitle(doc.title); pdf.setCreator("TOPOLUMA"); pdf.setProducer("TOPOLUMA");
   const page = pdf.addPage([doc.W * MM, doc.H * MM]);
   const fonts = await embedFonts(pdf);
   const P = new PdfPainter(pdf, page, doc.H, fonts);

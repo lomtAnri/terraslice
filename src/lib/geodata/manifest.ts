@@ -1,5 +1,5 @@
 /**
- * Terraslice's own map data: one PMTiles archive per region (a test area, a country, later more
+ * TOPOLUMA's own map data: one PMTiles archive per region (a test area, a country, later more
  * countries), listed in a manifest next to them in public object storage. A region is used for an
  * area only when it covers the whole area; anything else falls back to Overpass and vector tiles.
  */

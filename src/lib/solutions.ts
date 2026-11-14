@@ -1,5 +1,5 @@
 /**
- * Landing pages for what people search for. Each page states what Terraslice actually does for
+ * Landing pages for what people search for. Each page states what TOPOLUMA actually does for
  * that task, its limits, and how to do it, so the pages are useful on their own and do not repeat
  * each other. No invented numbers or testimonials.
  */
@@ -22,7 +22,7 @@ export const SOLUTIONS: Solution[] = [
     slug: "architectural-site-analysis-software",
     title: "Architectural site analysis software",
     description: "Make the diagrams of an architectural site analysis in the browser: figure-ground, heights, uses, walking distance, noise, sun, shadow and wind, with legends and scale.",
-    intro: "A site analysis board usually takes days of tracing maps. Terraslice draws the standard diagrams from open data around any site and lays them out on a sheet you can print or edit.",
+    intro: "A site analysis board usually takes days of tracing maps. TOPOLUMA draws the standard diagrams from open data around any site and lays them out on a sheet you can print or edit.",
     points: [
       ["Diagrams from data", "Figure-ground, streets and green space, building heights in bands, building use and age, land use, walking distance in minutes, modelled road noise, shadows, elevation, slope and aspect."],
       ["Climate", "Sun path and shadows for any date, insolation sheets, and wind roses from five years of hourly data."],
@@ -37,7 +37,7 @@ export const SOLUTIONS: Solution[] = [
     slug: "gis-site-analysis-tool",
     title: "GIS site analysis tool for designers",
     description: "Site analysis with GIS data but without a GIS: OpenStreetMap layers, terrain, land cover and your own DXF, KML, GeoJSON or shapefiles, with coordinate systems handled for you.",
-    intro: "Terraslice gives architects and landscape designers the GIS layers they need around a site without setting up QGIS: open data, your own files and the coordinate systems in one place.",
+    intro: "TOPOLUMA gives architects and landscape designers the GIS layers they need around a site without setting up QGIS: open data, your own files and the coordinate systems in one place.",
     points: [
       ["Open data", "OpenStreetMap buildings, roads, railways, water and vegetation; ESA WorldCover tree cover; terrain from Mapterhorn (Copernicus GLO-30 and national models)."],
       ["Your files", "Import DXF, GeoJSON, KML, KMZ and shapefiles. Choose WGS 84, a UTM zone, an EPSG code or a proj4 string; the system is guessed from the file first."],
@@ -45,14 +45,14 @@ export const SOLUTIONS: Solution[] = [
       ["Back to GIS", "Export GeoJSON in WGS 84, or DXF and IFC in UTM, so the work goes back into QGIS or ArcGIS."],
     ],
     steps: ["Draw the area or import a file and set the area around it.", "Choose the layers and generate.", "Check the coordinate system of each imported file in Layers.", "Export the formats you need."],
-    limits: "Terraslice is not a full GIS: there is no attribute table editing, raster analysis or custom projections for output beyond local metres and UTM.",
+    limits: "TOPOLUMA is not a full GIS: there is no attribute table editing, raster analysis or custom projections for output beyond local metres and UTM.",
     guide: "/help#layers",
   },
   {
     slug: "terrain-analysis-software",
     title: "Terrain analysis software for building sites",
     description: "Read the ground of a site: contours, elevation, slope and aspect maps, height difference across a plot and terrain sections, from global elevation data.",
-    intro: "Before a survey arrives, Terraslice shows how a site falls: contours, slope and aspect, the height difference across the plot, and sections through the ground.",
+    intro: "Before a survey arrives, TOPOLUMA shows how a site falls: contours, slope and aspect, the height difference across the plot, and sections through the ground.",
     points: [
       ["Contours", "Any interval from 0.25 m to 100 m, index contours and labels, with a suggested interval for the relief."],
       ["Slope and aspect", "Elevation, slope and aspect diagrams in the Analysis tab."],
@@ -67,7 +67,7 @@ export const SOLUTIONS: Solution[] = [
     slug: "topographic-map-generator",
     title: "Topographic map generator",
     description: "Generate a topographic map of any area with contours, buildings, roads and water, and download it as a true-scale PDF or SVG, or as DXF for CAD.",
-    intro: "Draw a rectangle anywhere and Terraslice makes a topographic map of it: contours with index lines and labels, buildings, roads, railways, water and vegetation, at the scale you choose.",
+    intro: "Draw a rectangle anywhere and TOPOLUMA makes a topographic map of it: contours with index lines and labels, buildings, roads, railways, water and vegetation, at the scale you choose.",
     points: [
       ["True scale", "PDF and SVG at 1:50 to 1:200,000 on A4 to A0, with a title block, north arrow and scale bar."],
       ["Contours your way", "Interval, index lines, labels and smoothing."],
@@ -82,7 +82,7 @@ export const SOLUTIONS: Solution[] = [
     slug: "cad-site-plan-generator",
     title: "CAD site plan generator",
     description: "Draw a site plan to scale over the real surroundings with CAD-style tools, then download a vector PDF or SVG sheet or a presentation image.",
-    intro: "Terraslice puts the generated site under a drawing board in metres. Draw the proposal with CAD precision, add buildings, trees and parking, and download a sheet at a true scale.",
+    intro: "TOPOLUMA puts the generated site under a drawing board in metres. Draw the proposal with CAD precision, add buildings, trees and parking, and download a sheet at a true scale.",
     points: [
       ["CAD precision", "Typed lengths and angles, offsets, 15° steps, snapping to corners, midpoints and edges of the site and your files, rotate around a base point."],
       ["Site elements", "Buildings with height and roof, trees and rows of trees, parking rows with bay sizes, and ground finishes."],
@@ -97,7 +97,7 @@ export const SOLUTIONS: Solution[] = [
     slug: "sun-path-analysis-tool",
     title: "Sun path analysis tool",
     description: "See the sun path over a site for any date, with sunrise, sunset and the sun's position in the site's own time zone, and download an insolation sheet.",
-    intro: "Terraslice draws the day's sun path over a 3D model of the site and its surroundings, in the site's own time zone, for any date.",
+    intro: "TOPOLUMA draws the day's sun path over a 3D model of the site and its surroundings, in the site's own time zone, for any date.",
     points: [
       ["Any date and time", "Solstices and equinoxes are one click away; a slider moves from sunrise to sunset."],
       ["Real surroundings", "Terrain, OpenStreetMap buildings, generated trees and bridges cast shadows."],
@@ -143,7 +143,7 @@ export const SOLUTIONS: Solution[] = [
     slug: "3d-terrain-model-export",
     title: "3D terrain model export",
     description: "Export a 3D model of a site's terrain and buildings as OBJ, watertight STL for 3D printing, DXF 3D or georeferenced IFC 4.",
-    intro: "Terraslice builds a 3D model of the ground and the buildings on it, ready for Rhino, SketchUp, Blender, a BIM model or a 3D printer.",
+    intro: "TOPOLUMA builds a 3D model of the ground and the buildings on it, ready for Rhino, SketchUp, Blender, a BIM model or a 3D printer.",
     points: [
       ["OBJ", "Terrain, buildings and trees as named objects, Z-up or Y-up, in metres."],
       ["STL for printing", "A watertight solid with a base, scaled to the print width you choose, with vertical exaggeration."],

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { clearOsmCache, generateSite, setupPage } from "./helpers";
 
-/** Terraslice's own map data: PMTiles read from public storage with HTTP range requests, Overpass as fallback. */
+/** TOPOLUMA's own map data: PMTiles read from public storage with HTTP range requests, Overpass as fallback. */
 const ARCHIVE = readFileSync("tests/fixtures/geodata-mini.pmtiles");
 
 async function serveArchive(page: Page, opts: { fail?: boolean } = {}) {

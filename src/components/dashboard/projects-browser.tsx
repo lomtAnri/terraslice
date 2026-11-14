@@ -8,6 +8,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Menu, MenuItem } from "@/components/ui/menu";
+import { EmptyState } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 import { PROJECTS_CHANGED } from "./saved-files";
@@ -80,11 +81,11 @@ export function ProjectsBrowser() {
   return (
     <section aria-labelledby="projects-h">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <h2 id="projects-h" className="text-lg font-semibold">Projects {data && <span className="ml-1 text-sm font-normal text-subtle">({data.total})</span>}</h2>
+        <h2 id="projects-h" className="text-[17px] font-semibold tracking-tight">Projects {data && <span className="ml-1 font-mono text-xs font-normal text-subtle">({data.total})</span>}</h2>
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" aria-label="Search projects" className="pl-9 pr-8 sm:w-64" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" aria-label="Search projects" className="pl-9 pr-8 sm:w-60" />
             {q && <button type="button" onClick={() => setQ("")} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:text-fg" aria-label="Clear search"><X className="size-3.5" /></button>}
           </div>
           <Select aria-label="Filter projects" value={filter} onChange={(e) => { setFilter(e.target.value as Filter); setPage(1); }} className="sm:w-44">
@@ -110,7 +111,7 @@ export function ProjectsBrowser() {
             <Button variant="outline" className="mt-4" onClick={load}>Try again</Button>
           </div>
         ) : loading && !data ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-44 rounded-2xl" />)}</div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-60 rounded-2xl" />)}</div>
         ) : data && data.projects.length === 0 ? (
           filtersActive ? (
             <div className="rounded-2xl border border-dashed border-border-strong p-10 text-center">
@@ -119,51 +120,46 @@ export function ProjectsBrowser() {
               <Button variant="outline" className="mt-4" onClick={() => { setQ(""); setFilter("all"); }}>Clear filters</Button>
             </div>
           ) : (
-            <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-12 text-center">
-              <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-accent-soft text-accent"><MapPinned className="size-6" /></span>
-              <p className="mt-4 text-lg font-semibold">No projects yet</p>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Open the studio, pick an area anywhere in the world and save it here.</p>
-              <ButtonLink href="/studio" className="mt-6"><Plus className="size-4" /> Create your first project</ButtonLink>
+            <div className="bg-survey-grid rounded-2xl border border-dashed border-border-strong bg-surface">
+              <EmptyState icon={<MapPinned />} title="No projects yet" body="Open the studio, pick an area anywhere in the world and save it here." action={<ButtonLink href="/studio"><Plus className="size-4" /> Create your first project</ButtonLink>} />
             </div>
           )
         ) : data ? (
           <>
             <ul className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
               {data.projects.map((p) => (
-                <li key={p.id} className="group relative flex flex-col rounded-2xl border border-border bg-surface p-5 shadow-soft transition-shadow hover:shadow-float">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link href={`/studio/${p.id}`} className="block truncate font-semibold after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent">
-                        {p.name}
-                      </Link>
-                      <p className="mt-0.5 truncate text-sm text-muted">{p.placeName || `${p.area.center[1].toFixed(4)}, ${p.area.center[0].toFixed(4)}`}</p>
-                    </div>
-                    <div className="relative z-10">
-                      <Menu label={`Actions for ${p.name}`} trigger={({ open, toggle }) => (
-                        <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="menu" className="rounded-lg p-1.5 text-subtle hover:bg-surface-2 hover:text-fg" aria-label={`Actions for ${p.name}`}>
-                          <MoreHorizontal className="size-5" />
-                        </button>
-                      )}>
-                        {(close) => (
-                          <>
-                            <MenuItem icon={<FolderOpen />} onClick={() => { close(); router.push(`/studio/${p.id}`); }}>Open</MenuItem>
-                            <MenuItem icon={<Pencil />} onClick={() => { close(); setRenaming(p); }}>Rename</MenuItem>
-                            <MenuItem icon={<Copy />} onClick={() => { close(); void duplicate(p); }}>Duplicate</MenuItem>
-                            <MenuItem icon={<Trash2 />} danger onClick={() => { close(); setDeleting(p); }}>Delete</MenuItem>
-                          </>
-                        )}
-                      </Menu>
-                    </div>
-                  </div>
+                <li key={p.id} className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-float">
                   <AreaGlyph p={p} />
-                  <p className="text-xs text-muted">{formatArea(p.area.width, p.area.height)}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {Object.entries(p.settings.layers).filter(([k, v]) => v && LAYER_LABEL[k]).slice(0, 5).map(([k]) => (
-                      <span key={k} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{LAYER_LABEL[k]}{k === "contours" ? ` ${p.settings.contours.interval} m` : ""}</span>
-                    ))}
-                    {p.sections.length > 0 && <span className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] text-accent"><ScanLine className="size-3" />{p.sections.length} section{p.sections.length > 1 ? "s" : ""}</span>}
+                  <div className="absolute right-2 top-2 z-10">
+                    <Menu label={`Actions for ${p.name}`} trigger={({ open, toggle }) => (
+                      <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="menu" className="rounded-md border border-border bg-surface/90 p-1 text-muted shadow-soft backdrop-blur transition-colors hover:text-fg" aria-label={`Actions for ${p.name}`}>
+                        <MoreHorizontal className="size-4" />
+                      </button>
+                    )}>
+                      {(close) => (
+                        <>
+                          <MenuItem icon={<FolderOpen />} onClick={() => { close(); router.push(`/studio/${p.id}`); }}>Open</MenuItem>
+                          <MenuItem icon={<Pencil />} onClick={() => { close(); setRenaming(p); }}>Rename</MenuItem>
+                          <MenuItem icon={<Copy />} onClick={() => { close(); void duplicate(p); }}>Duplicate</MenuItem>
+                          <MenuItem icon={<Trash2 />} danger onClick={() => { close(); setDeleting(p); }}>Delete</MenuItem>
+                        </>
+                      )}
+                    </Menu>
                   </div>
-                  <p className="mt-auto pt-4 text-xs text-subtle">Edited {timeAgo(p.updatedAt)}{p.lastExportAt ? ` · exported ${timeAgo(p.lastExportAt)}` : ""}</p>
+                  <div className="flex flex-1 flex-col p-4">
+                    <Link href={`/studio/${p.id}`} className="block truncate text-[15px] font-semibold tracking-tight after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent">
+                      {p.name}
+                    </Link>
+                    <p className="mt-0.5 truncate text-[13px] text-muted">{p.placeName || `${p.area.center[1].toFixed(4)}, ${p.area.center[0].toFixed(4)}`}</p>
+                    <p className="mt-2 font-mono text-[11px] text-subtle">{formatArea(p.area.width, p.area.height)}</p>
+                    <div className="mb-4 mt-3 flex flex-wrap gap-1">
+                      {Object.entries(p.settings.layers).filter(([k, v]) => v && LAYER_LABEL[k]).slice(0, 5).map(([k]) => (
+                        <span key={k} className="rounded border border-border bg-surface-2/60 px-1.5 py-0.5 text-[11px] text-muted">{LAYER_LABEL[k]}{k === "contours" ? ` ${p.settings.contours.interval} m` : ""}</span>
+                      ))}
+                      {p.sections.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] text-accent"><ScanLine className="size-3" />{p.sections.length} section{p.sections.length > 1 ? "s" : ""}</span>}
+                    </div>
+                    <p className="mt-auto flex items-center gap-1.5 border-t border-border pt-3 text-xs text-subtle">Edited {timeAgo(p.updatedAt)}{p.lastExportAt ? ` · exported ${timeAgo(p.lastExportAt)}` : ""}</p>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -184,16 +180,34 @@ export function ProjectsBrowser() {
   );
 }
 
-/** Tiny proportional sketch of the area outline. */
+/** Three stable pseudo-random numbers in [0, 1) from a project id. */
+function seeded(id: string): [number, number, number] {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const out: number[] = [];
+  for (let i = 0; i < 3; i++) { h = (h * 1664525 + 1013904223) >>> 0; out.push(h / 2 ** 32); }
+  return [out[0], out[1], out[2]];
+}
+
+/** A small generated terrain sketch: contours seeded from the project id, the area outline to scale. */
 function AreaGlyph({ p }: { p: ProjectDto }) {
+  const [a, b, c] = seeded(p.id);
+  const cx = 150 + a * 120, cy = 40 + b * 48, tilt = c * 0.6 - 0.3;
+  // the area outline to scale, fitted inside 170 × 84 so square and tall areas are never cropped
   const r = p.area.width / p.area.height;
-  const w = r >= 1 ? 64 : 64 * r, h = r >= 1 ? 64 / r : 64;
+  const w = Math.min(170, 84 * r), h = w / r;
+  const W = 420, H = 128;
   return (
-    <div className="my-4 flex h-20 items-center justify-center rounded-xl bg-[repeating-linear-gradient(135deg,var(--surface-2)_0_6px,transparent_6px_12px)]">
-      <svg width={w + 8} height={h + 8} aria-hidden="true">
-        <rect x="4" y="4" width={w} height={h} rx="3" fill="var(--surface)" stroke="var(--accent)" strokeWidth="1.5" />
-        <path d={`M${4 + w * 0.15} ${4 + h * 0.75} Q ${4 + w * 0.5} ${4 + h * 0.2} ${4 + w * 0.85} ${4 + h * 0.6}`} fill="none" stroke="var(--contour)" strokeWidth="1.2" />
-        <path d={`M${4 + w * 0.3} ${4 + h * 0.8} Q ${4 + w * 0.5} ${4 + h * 0.45} ${4 + w * 0.72} ${4 + h * 0.72}`} fill="none" stroke="var(--contour)" strokeWidth="1" opacity="0.6" />
+    <div className="bg-survey-grid relative h-32 border-b border-border bg-bg/60">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full" aria-hidden="true">
+        <g fill="none" stroke="var(--contour)">
+          {Array.from({ length: 9 }, (_, i) => {
+            const rx = 14 + i * 22, ry = 9 + i * 14;
+            return <ellipse key={i} cx={cx - i * 3} cy={cy + i * 2} rx={rx} ry={ry} transform={`rotate(${tilt * 57} ${cx} ${cy})`} strokeWidth={i % 4 === 0 ? 1.1 : 0.6} strokeOpacity={i % 4 === 0 ? 0.75 : 0.45} />;
+          })}
+        </g>
+        <ellipse cx={cx} cy={cy} rx="5" ry="3.5" fill="var(--accent)" opacity="0.8" />
+        <rect x={(W - w) / 2} y={(H - h) / 2} width={w} height={h} fill="none" stroke="#e5532a" strokeWidth="1.2" strokeDasharray="4 3" />
       </svg>
     </div>
   );

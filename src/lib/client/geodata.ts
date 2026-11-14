@@ -30,7 +30,7 @@ export interface GeodataResult {
 }
 
 /**
- * The area's map features from Terraslice's own data (PMTiles read with HTTP range requests), or
+ * The area's map features from TOPOLUMA's own data (PMTiles read with HTTP range requests), or
  * null when no region covers the area. Throws when a covering region cannot be read, so the
  * caller can fall back to Overpass.
  */

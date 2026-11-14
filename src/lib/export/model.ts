@@ -94,7 +94,7 @@ export function meshesToStl(meshes: Mesh[], o: { printWidthMm: number | null; wi
   for (const m of meshes) count += m.indices.length / 3;
   const buf = new ArrayBuffer(84 + count * 50);
   const dv = new DataView(buf);
-  const header = `Terraslice STL - units ${o.printWidthMm ? "millimetres (scaled model)" : "metres"}`;
+  const header = `TOPOLUMA STL - units ${o.printWidthMm ? "millimetres (scaled model)" : "metres"}`;
   for (let i = 0; i < 80; i++) dv.setUint8(i, i < header.length ? header.charCodeAt(i) : 32);
   dv.setUint32(80, count, true);
   let off = 84;

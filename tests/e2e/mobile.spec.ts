@@ -46,7 +46,7 @@ test.describe("mobile", () => {
     await page.getByRole("tab", { name: "Export" }).click();
     const dl = page.waitForEvent("download");
     await page.getByRole("button", { name: /Download 2 formats/ }).click();
-    expect((await dl).suggestedFilename()).toBe("freedom-square_terraslice.zip");
+    expect((await dl).suggestedFilename()).toBe("freedom-square_topoluma.zip");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     con.assertClean();

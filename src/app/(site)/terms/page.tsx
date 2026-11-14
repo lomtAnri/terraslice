@@ -3,16 +3,16 @@ import { LegalValue } from "@/components/site/legal-value";
 import { Prose } from "@/components/site/prose";
 import { LEGAL } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Terms of use", description: "The rules for using Terraslice.", alternates: { canonical: "/terms" } };
+export const metadata: Metadata = { title: "Terms of use", description: "The rules for using TOPOLUMA.", alternates: { canonical: "/terms" } };
 
 export default function TermsPage() {
   return (
-    <Prose title="Terms of use" intro="Plain-language terms for using Terraslice." updated="9 November 2026">
+    <Prose title="Terms of use" intro="Plain-language terms for using TOPOLUMA." updated="9 November 2026">
       <p className="rounded-lg border border-border bg-surface-2 px-4 py-3 text-sm">These terms are a draft. They must be reviewed by a lawyer for the country of the operating company before paid plans open; the highlighted details are filled in by the owner.</p>
       <h2>Who provides the service</h2>
-      <p>Terraslice is provided by <LegalValue value={LEGAL.company} />, <LegalValue value={LEGAL.address} />, <LegalValue value={LEGAL.country} /> (registration <LegalValue value={LEGAL.registration} />). Contact: <LegalValue value={LEGAL.email} />.</p>
+      <p>TOPOLUMA is provided by <LegalValue value={LEGAL.company} />, <LegalValue value={LEGAL.address} />, <LegalValue value={LEGAL.country} /> (registration <LegalValue value={LEGAL.registration} />). Contact: <LegalValue value={LEGAL.email} />.</p>
       <h2>The service</h2>
-      <p>Terraslice generates drawings and models from open geographic data. It is provided free of charge during the beta, as is, without any warranty that it will be available, error-free or fit for a particular purpose.</p>
+      <p>TOPOLUMA generates drawings and models from open geographic data. It is provided free of charge during the beta, as is, without any warranty that it will be available, error-free or fit for a particular purpose.</p>
       <h2>Not a survey</h2>
       <p>Exports are derived from global and crowd-sourced datasets. They are meant for context, study and early design. They are not a land survey and must not be used as the basis for construction, legal boundaries or engineering calculations without verification by a qualified surveyor.</p>
       <h2>Your exports</h2>
@@ -24,7 +24,7 @@ export default function TermsPage() {
       <h2>Paid plans</h2>
       <p>Paid plans are not on sale yet; while billing is off, every account has every feature. When paid plans open, prices, what each plan includes, renewal, cancellation and refunds will be as shown on the <a href="/pricing">pricing page</a> and in <a href="/refunds">Refunds and cancellation</a> at the time of purchase. Payments will be processed by a payment provider acting as the seller of record.</p>
       <h2>Liability</h2>
-      <p>To the extent the law allows, Terraslice is not liable for indirect or consequential losses arising from use of the service or its exports.</p>
+      <p>To the extent the law allows, TOPOLUMA is not liable for indirect or consequential losses arising from use of the service or its exports.</p>
     </Prose>
   );
 }

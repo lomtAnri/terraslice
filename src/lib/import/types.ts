@@ -57,7 +57,7 @@ export const UNIT_NAMES: Record<Units, string> = { m: "metres", mm: "millimetres
  * - wgs84: longitude and latitude in degrees;
  * - utm: a UTM zone on WGS 84, metres;
  * - epsg: a supported EPSG code (Web Mercator, UTM);
- * - local-sw / local-center: Terraslice's own local systems (origin at the area's south-west corner or
+ * - local-sw / local-center: TOPOLUMA's own local systems (origin at the area's south-west corner or
  *   centre, true north up), the same ones its exports use;
  * - proj4: any proj4 definition.
  */

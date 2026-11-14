@@ -59,13 +59,13 @@ export async function sendMail(m: Mail): Promise<void> {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 function layout(title: string, lines: string[], button?: { label: string; url: string }, footer?: string) {
-  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f2;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1d1f23">
+  const html = `<!doctype html><html><body style="margin:0;background:#f5f4ef;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1d1f23">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;padding:32px">
-<tr><td style="font-weight:700;font-size:15px;color:#e5532a;padding-bottom:20px">${esc(SITE.name)}</td></tr>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fcfbf8;border-radius:12px;border:1px solid #e2dfd7;padding:32px">
+<tr><td style="font-weight:700;font-size:13px;letter-spacing:0.18em;color:#1a1c1e;padding-bottom:20px">${esc(SITE.name)}</td></tr>
 <tr><td style="font-size:20px;font-weight:600;padding-bottom:12px">${esc(title)}</td></tr>
 ${lines.map((l) => `<tr><td style="font-size:15px;line-height:1.55;padding-bottom:12px">${esc(l)}</td></tr>`).join("")}
-${button ? `<tr><td style="padding:8px 0 20px"><a href="${esc(button.url)}" style="display:inline-block;background:#e5532a;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(button.label)}</a></td></tr>
+${button ? `<tr><td style="padding:8px 0 20px"><a href="${esc(button.url)}" style="display:inline-block;background:#1a1c1e;color:#f5f4ef;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:7px">${esc(button.label)}</a></td></tr>
 <tr><td style="font-size:12px;color:#6b7078;line-height:1.5;word-break:break-all">If the button does not work, copy this address into your browser:<br>${esc(button.url)}</td></tr>` : ""}
 ${footer ? `<tr><td style="font-size:12px;color:#6b7078;padding-top:20px;line-height:1.5">${esc(footer)}</td></tr>` : ""}
 </table></td></tr></table></body></html>`;

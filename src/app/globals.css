@@ -2,55 +2,62 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * TOPOLUMA design tokens.
+ * Graphite and warm white carry the interface; terrain green marks what is active or selected;
+ * contour sand is reserved for terrain linework. Primary actions use the ink colour (--fg).
+ */
 :root {
-  --bg: #f7f6f2;
-  --surface: #ffffff;
-  --surface-2: #f1efe9;
-  --surface-3: #e9e6de;
-  --fg: #15171b;
-  --muted: #5d636d;
-  --subtle: #8b909a;
-  --border: #e2ded4;
-  --border-strong: #cfcac0;
-  --accent: #e5532a;
-  --accent-hover: #cf4620;
-  --accent-fg: #ffffff;
-  --accent-soft: #fcebe4;
-  --success: #17845a;
-  --success-soft: #e3f4ec;
-  --danger: #cc3329;
-  --danger-soft: #fbe7e5;
-  --warning: #a8670b;
-  --warning-soft: #fbf0dc;
-  --contour: #a8683a;
-  --shadow: 0 1px 2px rgba(20, 22, 26, 0.04), 0 4px 16px rgba(20, 22, 26, 0.06);
-  --shadow-lg: 0 10px 40px rgba(20, 22, 26, 0.12), 0 2px 6px rgba(20, 22, 26, 0.06);
+  --bg: #f5f4ef;
+  --surface: #fcfbf8;
+  --surface-2: #efede7;
+  --surface-3: #e4e1d9;
+  --fg: #1a1c1e;
+  --muted: #5a5f63;
+  --subtle: #898d8f;
+  --border: #e2dfd7;
+  --border-strong: #ccc8be;
+  --accent: #3d6b4f;
+  --accent-hover: #335b43;
+  --accent-fg: #f7f6f1;
+  --accent-soft: #e2ebe3;
+  --success: #2e7d55;
+  --success-soft: #e1f0e7;
+  --danger: #c0412e;
+  --danger-soft: #f8e6e2;
+  --warning: #96650f;
+  --warning-soft: #f7edd8;
+  --contour: #a7845a;
+  --grid: rgba(26, 28, 30, 0.05);
+  --shadow: 0 1px 0 rgba(26, 28, 30, 0.03), 0 1px 3px rgba(26, 28, 30, 0.06);
+  --shadow-lg: 0 16px 40px -12px rgba(26, 28, 30, 0.22), 0 2px 6px rgba(26, 28, 30, 0.06);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #0c0e11;
-  --surface: #13161b;
-  --surface-2: #1a1e25;
-  --surface-3: #232831;
-  --fg: #eef0f3;
-  --muted: #a3a9b4;
-  --subtle: #6f7682;
-  --border: #252a32;
-  --border-strong: #353b45;
-  --accent: #ff6b3d;
-  --accent-hover: #ff825a;
-  --accent-fg: #160a05;
-  --accent-soft: rgba(255, 107, 61, 0.13);
-  --success: #3ccf8e;
-  --success-soft: rgba(60, 207, 142, 0.12);
-  --danger: #ff6b61;
-  --danger-soft: rgba(255, 107, 97, 0.12);
-  --warning: #f5b84b;
-  --warning-soft: rgba(245, 184, 75, 0.12);
-  --contour: #d79a6a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
-  --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --bg: #0e1011;
+  --surface: #151819;
+  --surface-2: #1c2022;
+  --surface-3: #262b2d;
+  --fg: #ecebe6;
+  --muted: #a3a8a6;
+  --subtle: #6e7472;
+  --border: #24292b;
+  --border-strong: #353b3d;
+  --accent: #86ad8f;
+  --accent-hover: #9cc1a5;
+  --accent-fg: #0d1510;
+  --accent-soft: rgba(134, 173, 143, 0.14);
+  --success: #6fc496;
+  --success-soft: rgba(111, 196, 150, 0.12);
+  --danger: #ef7a68;
+  --danger-soft: rgba(239, 122, 104, 0.12);
+  --warning: #e3b45a;
+  --warning-soft: rgba(227, 180, 90, 0.12);
+  --contour: #c3a274;
+  --grid: rgba(236, 235, 230, 0.045);
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 18px 44px -12px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
 
@@ -77,11 +84,24 @@
   --color-contour: var(--contour);
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-grid: var(--grid);
+  /* radii: precise, not pill-shaped — controls 7 px, cards 10–12 px */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.4375rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+  /* type scale (px): 11 · 12 · 13 · 14 · 16 · 18 · 22 · 28 · 36 · 48 · 60 */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --tracking-brand: 0.18em;
   --shadow-soft: var(--shadow);
   --shadow-float: var(--shadow-lg);
   --animate-fade-in: fade-in 0.25s ease-out both;
   --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-draw: draw 2.4s ease-in-out both;
+  --animate-trace: trace 1.8s cubic-bezier(0.6, 0, 0.4, 1) infinite;
 }
 
 @keyframes fade-in {
@@ -91,6 +111,11 @@
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
+}
+@keyframes trace {
+  0% { stroke-dashoffset: 1; opacity: 0.25; }
+  55% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -1; opacity: 0.25; }
 }
 @keyframes draw {
   from { stroke-dashoffset: var(--len, 1200); }
@@ -106,6 +131,22 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* Small uppercase label used for section eyebrows, table heads and panel groups. */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+/* Fine survey grid for hero and empty-state backgrounds. */
+@utility bg-survey-grid {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 ::selection {
@@ -166,12 +207,15 @@ input[type="range"].ts-range::-moz-range-thumb {
   background: var(--surface) !important;
   border: 1px solid var(--border) !important;
   box-shadow: var(--shadow) !important;
-  border-radius: 10px !important;
+  border-radius: 8px !important;
   overflow: hidden;
 }
 .maplibregl-ctrl-group button {
-  width: 34px !important;
-  height: 34px !important;
+  width: 32px !important;
+  height: 32px !important;
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--border) !important;
 }
 .dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
   filter: invert(1);

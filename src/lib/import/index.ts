@@ -92,8 +92,8 @@ export function crsLabel(c: ImportCrs): string {
     case "wgs84": return "WGS 84 (longitude, latitude)";
     case "utm": return `WGS 84 / UTM zone ${c.zone}${c.south ? "S" : "N"} (EPSG:${(c.south ? 32700 : 32600) + c.zone})`;
     case "epsg": { const i = epsgInfo(c.code); return i ? `${i.name} (EPSG:${c.code})` : `EPSG:${c.code}`; }
-    case "local-sw": return "Terraslice local, origin at the area's south-west corner";
-    case "local-center": return "Terraslice local, origin at the area's centre";
+    case "local-sw": return "TOPOLUMA local, origin at the area's south-west corner";
+    case "local-center": return "TOPOLUMA local, origin at the area's centre";
     case "proj4": return c.name ? `${c.name} (from the file)` : "Custom (proj4)";
   }
 }

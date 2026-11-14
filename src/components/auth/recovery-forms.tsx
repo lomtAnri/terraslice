@@ -12,7 +12,7 @@ import { forgotSchema, passwordSchema } from "@/lib/validation";
 
 function Card({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-7 shadow-float sm:p-8">
+    <div className="sm:rounded-2xl sm:border sm:border-border sm:bg-surface sm:p-8 sm:shadow-soft lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       {intro && <p className="mt-1.5 text-sm text-muted">{intro}</p>}
       <div className="mt-6">{children}</div>

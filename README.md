@@ -1,4 +1,6 @@
-# Terraslice
+# TOPOLUMA
+
+Terrain intelligence for architecture (formerly Terraslice; technical identifiers such as the package name, database and buckets keep the old name — see `docs/DESIGN_SYSTEM.md`).
 
 Site context for any place on Earth. Draw an area on the map and get contours, terrain, buildings, roads, railways, water, vegetation, trees and site sections, exported to DXF, PDF, SVG, STL, OBJ, IFC 4 and GeoJSON.
 

@@ -1,3 +1,4 @@
+import { BRAND } from "../brand";
 import { PDFDocument, type PDFPage, rgb, degrees, LineCapStyle } from "pdf-lib";
 import type { Scene } from "../geo/scene";
 import { orient } from "../geo/clip";
@@ -40,6 +41,16 @@ export class Sheet {
     });
   }
 
+  /** The TOPOLUMA mark, `size` mm square, top-left corner at (x, y) in sheet mm. */
+  mark(x: number, y: number, size: number) {
+    const k = size / 32, at = { x: x * MM, y: this.H - y * MM, scale: k * MM };
+    const r = BRAND.tileRadius;
+    this.page.drawSvgPath(`M${r} 0H${32 - r}A${r} ${r} 0 0 1 32 ${r}V${32 - r}A${r} ${r} 0 0 1 ${32 - r} 32H${r}A${r} ${r} 0 0 1 0 ${32 - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z`, { ...at, color: hexColor(BRAND.colors.graphite) });
+    // the outer line runs off the tile and needs clipping, which a PDF path cannot do here: draw the inner two
+    for (const d of BRAND.contours.slice(1)) this.page.drawSvgPath(d, { ...at, borderColor: hexColor(BRAND.colors.paper), borderWidth: BRAND.strokeWidth * k * MM });
+    this.page.drawSvgPath(BRAND.summit, { ...at, color: hexColor(BRAND.colors.green) });
+  }
+
   rect(x: number, y: number, w: number, h: number, o: { stroke?: string; width?: number; fill?: string }) {
     this.page.drawRectangle({
       x: x * MM, y: this.H - (y + h) * MM, width: w * MM, height: h * MM,
@@ -77,8 +88,8 @@ export class Sheet {
 
 export async function newSheet(layout: SheetLayout) {
   const doc = await PDFDocument.create();
-  doc.setProducer("Terraslice");
-  doc.setCreator("Terraslice");
+  doc.setProducer("TOPOLUMA");
+  doc.setCreator("TOPOLUMA");
   const page = doc.addPage([layout.paperW * MM, layout.paperH * MM]);
   const fonts = await embedFonts(doc);
   return { doc, sheet: new Sheet(page, layout.paperH * MM, fonts) };
@@ -131,7 +142,8 @@ export function titleBlock(sheet: Sheet, layout: SheetLayout, meta: PlanMeta, sc
   sheet.text(meta.subtitle, t.x + 4, t.y + 14, { size: 2.6, color: "#4a4f57" });
   sheet.text(meta.date, t.x + 4, t.y + 19, { size: 2.6, color: "#4a4f57" });
   sheet.text(ATTRIBUTION.length > 118 ? ATTRIBUTION.slice(0, 118) + "…" : ATTRIBUTION, t.x + 4, t.y + t.h - 7, { size: 1.7, color: "#6b7079" });
-  sheet.text("Generated with Terraslice", t.x + 4, t.y + t.h - 3.5, { size: 1.7, color: "#6b7079" });
+  sheet.mark(t.x + 4, t.y + t.h - 5.4, 2.8);
+  sheet.text("TOPOLUMA", t.x + 7.6, t.y + t.h - 3.2, { size: 1.9, bold: true, color: "#1a1c1e" });
   let yy = t.y + 7;
   const mid = t.x + col1 + 4;
   sheet.text(scaleLabel, mid, yy, { size: 3.6, bold: true }); yy += 6;

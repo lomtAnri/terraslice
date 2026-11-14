@@ -94,7 +94,7 @@ describe("DXF import", () => {
     expect(plainMtext("\\A1;{\\C1;red}\\Pnext")).toBe("red\nnext");
   });
 
-  it("reads Terraslice's own DXF plan back with every layer", () => {
+  it("reads TOPOLUMA's own DXF plan back with every layer", () => {
     const scene = buildScene(AREA, syntheticGrid(), syntheticFeatures(), DEFAULT_SETTINGS);
     const dxf = sceneToDxf2d(scene, { toOut: (x, y) => [x + 1000, y + 2000], boundary: true, comment: "test" });
     const back = parseDxf(dxf);

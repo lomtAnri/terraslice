@@ -19,8 +19,8 @@ function issues(e: z.ZodError): Record<string, string> {
 
 function Card({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-border bg-surface p-6 shadow-soft">
-      <h2 className="font-semibold">{title}</h2>
+    <section className="rounded-2xl border border-border bg-surface p-6">
+      <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
       <p className="mt-1 text-sm text-muted">{description}</p>
       <div className="mt-5">{children}</div>
     </section>
@@ -161,8 +161,8 @@ export function AccountForms({ user }: { user: PublicUser }) {
         </div>
       </Card>
 
-      <section className="rounded-2xl border border-danger/30 bg-danger-soft/40 p-6">
-        <h2 className="font-semibold text-danger">Delete account</h2>
+      <section className="rounded-2xl border border-danger/30 bg-danger-soft/30 p-6">
+        <h2 className="text-[15px] font-semibold tracking-tight text-danger">Delete account</h2>
         <p className="mt-1 text-sm text-muted">Removes your account, all projects and export history. This can’t be undone.</p>
         <Button variant="danger" className="mt-4" onClick={() => { setDelOpen(true); setDelPw(""); setDErr(""); }}>Delete my account</Button>
       </section>

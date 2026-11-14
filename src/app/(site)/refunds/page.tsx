@@ -3,7 +3,7 @@ import { LegalValue } from "@/components/site/legal-value";
 import { Prose } from "@/components/site/prose";
 import { LEGAL } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Refunds and cancellation", description: "How to cancel a Terraslice subscription and when you can get a refund.", alternates: { canonical: "/refunds" } };
+export const metadata: Metadata = { title: "Refunds and cancellation", description: "How to cancel a TOPOLUMA subscription and when you can get a refund.", alternates: { canonical: "/refunds" } };
 
 export default function RefundsPage() {
   return (

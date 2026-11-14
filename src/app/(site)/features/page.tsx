@@ -6,7 +6,7 @@ import { SOLUTIONS } from "@/lib/solutions";
 
 export const metadata: Metadata = {
   title: "Features",
-  description: "Everything Terraslice does: terrain and contours, OpenStreetMap context, sections, sun and wind, site analysis, parcel rules, a CAD-style site plan editor and exports to DXF, PDF, SVG, IFC, OBJ and STL.",
+  description: "Everything TOPOLUMA does: terrain and contours, OpenStreetMap context, sections, sun and wind, site analysis, parcel rules, a CAD-style site plan editor and exports to DXF, PDF, SVG, IFC, OBJ and STL.",
   alternates: { canonical: "/features" },
 };
 

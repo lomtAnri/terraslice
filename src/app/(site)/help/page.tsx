@@ -6,7 +6,7 @@ import { MAX_STAND_TREES } from "@/lib/geo/scene";
 
 export const metadata: Metadata = {
   title: "User guide",
-  description: "How to pick an area, tune contours and layers, cut site sections, and import Terraslice exports into AutoCAD, ArchiCAD, Revit, SketchUp, Rhino and Blender.",
+  description: "How to pick an area, tune contours and layers, cut site sections, and import TOPOLUMA exports into AutoCAD, ArchiCAD, Revit, SketchUp, Rhino and Blender.",
   alternates: { canonical: "/help" },
 };
 
@@ -30,7 +30,7 @@ export default function HelpPage() {
       </nav>
 
       <h2 id="area">1. Choose the area</h2>
-      <p>Open the <Link href="/studio">studio</Link> and search for an address, town or landmark. You can also paste coordinates as <code>41.7151, 44.8271</code>. Terraslice places an 800 × 800 m square around the result.</p>
+      <p>Open the <Link href="/studio">studio</Link> and search for an address, town or landmark. You can also paste coordinates as <code>41.7151, 44.8271</code>. TOPOLUMA places an 800 × 800 m square around the result.</p>
       <ul>
         <li><strong>Resize:</strong> drag the orange corner handles on the map, or type the width and height in the Area panel.</li>
         <li><strong>Move:</strong> drag the handle in the middle of the area.</li>
@@ -40,7 +40,7 @@ export default function HelpPage() {
       <p>The area is a true rectangle in metres with north up. That makes it line up exactly with the local coordinate system of your exports.</p>
 
       <h2 id="layers">2. Layers and contours</h2>
-      <p>Press <strong>Generate preview</strong>. Terraslice downloads elevation for the area and the OpenStreetMap layers, then draws everything on the map. After that, changing a setting updates the preview instantly — nothing is downloaded again until you move the area.</p>
+      <p>Press <strong>Generate preview</strong>. TOPOLUMA downloads elevation for the area and the OpenStreetMap layers, then draws everything on the map. After that, changing a setting updates the preview instantly — nothing is downloaded again until you move the area.</p>
       <ul>
         <li><strong>Interval:</strong> a suggestion appears based on the relief of your site. Flat sites suit 0.5–1 m; hillsides 2–5 m; mountains 10 m or more.</li>
         <li><strong>Index lines:</strong> every fifth line by default, drawn heavier and labelled with its elevation.</li>
@@ -95,7 +95,7 @@ export default function HelpPage() {
       <h3>Your own files and measuring</h3>
       <p>In the Layers tab, import a DXF (ASCII), GeoJSON, KML or KMZ file, or a shapefile: a survey, a cadastral plan or a site drawing. For a shapefile, choose the .shp together with its .dbf and .prj, or a .zip of them. The files are saved with the project.</p>
       <ul>
-        <li><strong>Coordinate system:</strong> Terraslice guesses it from the numbers and tells you why. Change it if needed: WGS 84, a UTM zone (Georgia is in zone 38N, EPSG:32638), an EPSG code, a proj4 string, or the local systems Terraslice uses for exports. Built-in EPSG codes cover UTM on WGS 84, ETRS89 and NAD83, Australian MGA, Pulkovo 1942 Gauss-Krüger zones (for example 28408 for older Georgian surveys), Chinese CGCS2000 zones and national grids of the UK, France, Germany, Switzerland, the Netherlands, Belgium, Poland, Finland, Sweden, Greece, New Zealand and Korea. Their datum shifts are the registry defaults, good to about a metre (Pulkovo 1942: a few metres). For any other code, paste the proj4 definition or WKT from epsg.io. A shapefile&apos;s .prj that names a built-in EPSG code uses that code&apos;s definition.</li>
+        <li><strong>Coordinate system:</strong> TOPOLUMA guesses it from the numbers and tells you why. Change it if needed: WGS 84, a UTM zone (Georgia is in zone 38N, EPSG:32638), an EPSG code, a proj4 string, or the local systems TOPOLUMA uses for exports. Built-in EPSG codes cover UTM on WGS 84, ETRS89 and NAD83, Australian MGA, Pulkovo 1942 Gauss-Krüger zones (for example 28408 for older Georgian surveys), Chinese CGCS2000 zones and national grids of the UK, France, Germany, Switzerland, the Netherlands, Belgium, Poland, Finland, Sweden, Greece, New Zealand and Korea. Their datum shifts are the registry defaults, good to about a metre (Pulkovo 1942: a few metres). For any other code, paste the proj4 definition or WKT from epsg.io. A shapefile&apos;s .prj that names a built-in EPSG code uses that code&apos;s definition.</li>
         <li><strong>Layers:</strong> switch each layer on or off and change its colour.</li>
         <li><strong>Set the area:</strong> frames the area around the file, ready to generate.</li>
         <li><strong>Measure:</strong> the Measure button on the map gives lengths, areas and perimeters.</li>

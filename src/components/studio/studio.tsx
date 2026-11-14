@@ -1,11 +1,12 @@
 "use client";
 
-import { Box, ChevronDown, Cloud, CloudOff, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
+import { Box, ChevronDown, Cloud, CloudOff, Crosshair, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Logo, LogoMark } from "@/components/site/logo";
+import { BrandLoader, Logo, LogoMark } from "@/components/site/logo";
+import { EmptyState } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { UserMenu } from "@/components/site/user-menu";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -67,6 +68,7 @@ const SunView = dynamic(() => import("./sun/sun-view").then((m) => m.SunView), {
 type Tab = "area" | "parcel" | "layers" | "sections" | "sun" | "analysis" | "plan" | "export";
 type Status = "idle" | "loading" | "ready" | "error";
 
+// storage keys keep the original product id so drafts saved before the rename still load
 const DRAFT_KEY = "terraslice:draft";
 /** imported files in longitude/latitude, per parsed file: reprojection is skipped while nothing changed */
 const PROJECTED = new WeakMap<ParsedFile, { key: string; out: ReturnType<typeof toLngLat> }>();
@@ -356,7 +358,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
    * busy server; if Overpass answers later, `later` brings its data so the preview can be upgraded.
    */
   const loadOsm = useCallback(async (a: Area): Promise<{ features: OsmFeature[] | null; note: string; ok: boolean; later?: Promise<OsmFeature[] | null> }> => {
-    // Terraslice's own map data (PMTiles in object storage) where a region covers the area
+    // TOPOLUMA's own map data (PMTiles in object storage) where a region covers the area
     try {
       const own = await loadGeodata(a);
       if (own) {
@@ -1464,28 +1466,46 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-bg">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 sm:px-4">
-        <span className="hidden sm:block"><Logo href={user ? "/dashboard" : "/"} /></span>
-        <Link href={user ? "/dashboard" : "/"} className="sm:hidden" aria-label="Terraslice home"><LogoMark /></Link>
-        <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-2 sm:gap-3 sm:px-3">
+        <span className="hidden sm:block"><Logo href={user ? "/dashboard" : "/"} className="pl-1" /></span>
+        <Link href={user ? "/dashboard" : "/"} className="pl-1 sm:hidden" aria-label="TOPOLUMA home"><LogoMark className="size-6" /></Link>
+        <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
+        {user && <Link href="/dashboard" className="hidden text-[13px] text-muted transition-colors hover:text-fg md:inline">Projects</Link>}
+        {user && <span className="hidden text-subtle md:inline" aria-hidden="true">/</span>}
         <label className="min-w-0 flex-1 sm:max-w-xs">
           <span className="sr-only">Project name</span>
-          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} className="h-9 w-full truncate rounded-lg border border-transparent bg-transparent px-2 text-sm font-medium hover:border-border focus:border-accent focus:bg-surface focus:outline-none" />
+          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} className="h-8 w-full truncate rounded-md border border-transparent bg-transparent px-2 text-[13px] font-medium transition-colors hover:border-border focus:border-accent focus:bg-surface focus:outline-none focus:ring-[3px] focus:ring-accent/20" />
         </label>
-        <span className="hidden items-center gap-1.5 text-xs text-muted lg:flex" aria-live="polite">
-          {user ? (dirty ? <><CloudOff className="size-3.5" /> Unsaved changes</> : projectId ? <><Cloud className="size-3.5" /> Saved</> : null) : <>Not signed in — exports still work</>}
+        <span className={cn("hidden h-6 items-center gap-1.5 rounded-full border px-2.5 text-[11px] lg:flex", user && dirty ? "border-warning/30 bg-warning-soft text-warning" : "border-border text-muted")} aria-live="polite">
+          {user ? (dirty ? <><CloudOff className="size-3.5" /> Unsaved changes</> : projectId ? <><span className="size-1.5 rounded-full bg-accent" /> Saved</> : <>New project</>) : <>Not signed in — exports still work</>}
         </span>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1">
           <Button size="sm" variant={dirty || !projectId ? "primary" : "outline"} icon={<Save className="size-4" />} onClick={() => void save()} loading={saving} title="Save (Ctrl/Cmd+S)">
             <span className="hidden sm:inline">{projectId ? "Save" : "Save project"}</span>
           </Button>
           <ThemeToggle />
-          {user ? <UserMenu user={user} /> : <ButtonLink href="/login?next=/studio" variant="ghost" size="sm" className="hidden sm:inline-flex">Sign in</ButtonLink>}
+          {user ? <UserMenu user={user} /> : <span className="hidden sm:flex"><ButtonLink href="/login?next=/studio" variant="ghost" size="sm">Sign in</ButtonLink></span>}
         </div>
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
-        <aside className={cn("flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-surface md:w-[380px] md:border-r md:border-t-0", mobilePanel ? "h-[52%] md:h-auto" : "h-auto md:h-auto")} aria-label="Studio controls">
+        <aside className={cn("flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-surface md:w-[404px] md:flex-row md:border-r md:border-t-0", mobilePanel ? "h-[52%] md:h-auto" : "h-auto md:h-auto")} aria-label="Studio controls">
+          <div className="flex shrink-0 items-center border-b border-border md:w-16 md:flex-col md:items-stretch md:border-b-0 md:border-r md:bg-bg/60 md:py-2">
+            <div role="tablist" aria-label="Studio steps" className="grid flex-1 grid-cols-8 md:flex md:flex-none md:flex-col md:gap-0.5 md:px-1.5">
+              {TABS.map(({ id, label, icon: Icon }) => (
+                <button key={id} role="tab" type="button" aria-selected={tab === id} aria-controls={`panel-${id}`} id={`tab-${id}`} onClick={() => { setTab(id); setMobilePanel(true); }} className={cn("relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium tracking-tight transition-colors md:rounded-md md:py-2", tab === id ? "text-fg md:bg-surface md:shadow-[0_0_0_1px_var(--border),0_1px_2px_rgba(0,0,0,0.05)]" : "text-muted hover:text-fg md:hover:bg-surface-2")}>
+                  <Icon className="size-[17px]" strokeWidth={tab === id ? 2 : 1.75} />
+                  {label}
+                  {id === "sections" && sections.length > 0 && <span className="absolute right-2 top-1 min-w-4 rounded-full bg-accent px-1 text-center font-mono text-[9px] leading-4 text-accent-fg md:right-1">{sections.length}</span>}
+                  {tab === id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-accent md:inset-x-auto md:inset-y-2 md:-left-1.5 md:h-auto md:w-[3px]" />}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="px-3 text-muted md:hidden" onClick={() => setMobilePanel((v) => !v)} aria-label={mobilePanel ? "Collapse panel" : "Expand panel"}>
+              <ChevronDown className={cn("size-5 transition-transform", !mobilePanel && "rotate-180")} />
+            </button>
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {recovery && (
             <div role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-accent/5 px-3 py-2 text-xs" data-testid="recovery-banner">
               <span className="min-w-0 flex-1">Unsaved work from {new Date(recovery.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} is kept in this browser.</span>
@@ -1493,20 +1513,9 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
               <button type="button" className="text-muted hover:text-fg" onClick={() => { setRecovery(null); void clearRecovery(); }}>Discard</button>
             </div>
           )}
-          <div className="flex shrink-0 items-center border-b border-border">
-            <div role="tablist" aria-label="Studio steps" className="grid flex-1 grid-cols-8">
-              {TABS.map(({ id, label, icon: Icon }) => (
-                <button key={id} role="tab" type="button" aria-selected={tab === id} aria-controls={`panel-${id}`} id={`tab-${id}`} onClick={() => { setTab(id); setMobilePanel(true); }} className={cn("relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium tracking-tight transition-colors sm:text-[11px]", tab === id ? "text-fg" : "text-muted hover:text-fg")}>
-                  <Icon className="size-4" />
-                  {label}
-                  {id === "sections" && sections.length > 0 && <span className="absolute right-3 top-1.5 rounded-full bg-accent px-1.5 text-[10px] text-accent-fg">{sections.length}</span>}
-                  {tab === id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-accent" />}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="px-3 text-muted md:hidden" onClick={() => setMobilePanel((v) => !v)} aria-label={mobilePanel ? "Collapse panel" : "Expand panel"}>
-              <ChevronDown className={cn("size-5 transition-transform", !mobilePanel && "rotate-180")} />
-            </button>
+          <div className="hidden h-11 shrink-0 items-center justify-between border-b border-border px-4 md:flex">
+            <p className="text-[13px] font-semibold tracking-tight">{TABS.find((t) => t.id === tab)?.label}</p>
+            <p className="eyebrow">{String(TABS.findIndex((t) => t.id === tab) + 1).padStart(2, "0")} / {String(TABS.length).padStart(2, "0")}</p>
           </div>
           <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className={cn("scrollbar-thin min-h-0 flex-1 overflow-y-auto", !mobilePanel && "hidden md:block")}>
             {tab === "area" && <AreaPanel area={area} setArea={setArea} mode={mode} setMode={setMode} onPlace={onPlace} onUseView={onUseView} onLocate={onLocate} />}
@@ -1551,6 +1560,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             {osmStatus === "error" && ready && <button type="button" onClick={() => void retryOsm()} className="mt-1 text-xs font-medium text-accent hover:underline">Retry map layers</button>}
             {osmNote && osmStatus === "ready" && <p className="mt-1 line-clamp-2 text-[11px] text-warning" title={osmNote}>{osmNote}</p>}
           </div>
+          </div>
         </aside>
 
         <div className="relative min-h-0 flex-1">
@@ -1592,7 +1602,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
           {tab === "sun" && ready && (!sunModel || !tz) && (
-            <div className="absolute inset-0 z-20 grid place-items-center bg-surface text-sm text-muted"><span className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-accent" /> Building the 3D sun study…</span></div>
+            <div className="absolute inset-0 z-20 grid place-items-center bg-surface"><BrandLoader label="Building the 3D sun study…" /></div>
           )}
 
           {tab === "plan" && (
@@ -1602,7 +1612,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
                   onCommit={commitPlan} onPrefs={prefsPlan} onUndo={() => stepPlan(true)} onRedo={() => stepPlan(false)} canUndo={planHistSize.past > 0} canRedo={planHistSize.future > 0} actions={planActions}
                   onImport={(files, at) => setPlanImport({ files, at })} onSave={() => void save()} saveState={planSaveState} imagesVersion={imagesVersion} focus={planFocus} />
               ) : (
-                <div className="grid size-full place-items-center bg-surface p-6 text-center text-sm text-muted">Choose an area or draw a parcel first: the plan is drawn in metres around it.</div>
+                <div className="bg-survey-grid grid size-full place-items-center bg-surface p-6 text-center"><EmptyState icon={<PenTool />} title="No site to draw on yet" body="Choose an area or draw a parcel first: the plan is drawn in metres around it." /></div>
               )}
               {planImport && <PlanImportDialog files={planImport.files} at={planImport.at} plan={PL} geo={planProj ? { toPlan: (ll) => planProj.toLocal(ll[0], ll[1]), hint: area?.center ?? planOrigin, area, hasParcel: !!P.ring } : null} onCancel={() => setPlanImport(null)} onDone={onPlanImported} />}
             </div>
@@ -1649,30 +1659,38 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
 
-          <div className="absolute left-3 top-3 z-10 flex flex-col gap-2">
-            <div className="flex rounded-xl border border-border bg-surface p-1 shadow-soft" role="radiogroup" aria-label="Basemap">
+          <div className="absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5">
+            <div className="flex rounded-lg border border-border bg-surface/95 p-0.5 shadow-soft backdrop-blur" role="radiogroup" aria-label="Basemap">
               {([["map", "Map", MapIcon], ["satellite", "Satellite", Cloud], ["plain", "Plain", Square]] as const).map(([v, label, Icon]) => (
-                <button key={v} type="button" role="radio" aria-checked={basemap === v} onClick={() => setBasemap(v)} className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium", basemap === v ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>
+                <button key={v} type="button" role="radio" aria-checked={basemap === v} onClick={() => setBasemap(v)} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", basemap === v ? "bg-fg text-bg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
                   <Icon className="size-3.5" />{label}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => setView3d((v) => !v)} aria-pressed={view3d} className={cn("flex w-fit items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium shadow-soft", view3d ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-fg")}>
-              {view3d ? <Mountain className="size-3.5" /> : <Box className="size-3.5" />}{view3d ? "3D view on" : "3D view"}
-            </button>
-            <button type="button" onClick={() => setMode((m) => (m === "measure" ? "idle" : "measure"))} aria-pressed={mode === "measure"} className={cn("flex w-fit items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium shadow-soft", mode === "measure" ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-fg")}>
-              <Ruler className="size-3.5" />Measure
-            </button>
+            <div className="flex rounded-lg border border-border bg-surface/95 p-0.5 shadow-soft backdrop-blur">
+              <button type="button" onClick={() => setView3d((v) => !v)} aria-pressed={view3d} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", view3d ? "bg-accent text-accent-fg" : "text-fg hover:bg-surface-2")}>
+                {view3d ? <Mountain className="size-3.5" /> : <Box className="size-3.5" />}{view3d ? "3D view on" : "3D view"}
+              </button>
+              <span className="mx-0.5 my-1 w-px bg-border" aria-hidden="true" />
+              <button type="button" onClick={() => setMode((m) => (m === "measure" ? "idle" : "measure"))} aria-pressed={mode === "measure"} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors", mode === "measure" ? "bg-accent text-accent-fg" : "text-fg hover:bg-surface-2")}>
+                <Ruler className="size-3.5" />Measure
+              </button>
+            </div>
           </div>
 
           {!area && mode === "idle" && (
-            <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-6">
-              <div className="pointer-events-auto max-w-sm rounded-2xl border border-border bg-surface/95 p-6 text-center shadow-float backdrop-blur">
-                <p className="text-lg font-semibold">Where is your site?</p>
-                <p className="mt-1 text-sm text-muted">Search for a place in the Area panel, or zoom in and draw a rectangle.</p>
+            <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-6 max-sm:items-end max-sm:p-3">
+              <div className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-surface/95 text-center shadow-float backdrop-blur">
+                <div className="bg-survey-grid relative flex h-20 items-center justify-center border-b border-border">
+                  <span className="grid size-10 place-items-center rounded-xl border border-border bg-surface shadow-soft"><Crosshair className="size-5 text-accent" /></span>
+                </div>
+                <div className="p-6 pt-5">
+                <p className="text-base font-semibold tracking-tight">Where is your site?</p>
+                <p className="mt-1 text-[13px] text-muted">Search for a place in the Area panel, or zoom in and draw a rectangle.</p>
                 <div className="mt-4 flex justify-center gap-2">
                   <Button size="sm" onClick={() => { setTab("area"); setMobilePanel(true); }}>Search a place</Button>
                   <Button size="sm" variant="outline" onClick={() => setMode("draw-area")}>Draw on map</Button>
+                </div>
                 </div>
               </div>
             </div>
@@ -1685,8 +1703,11 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
           )}
 
           {busy && (
-            <div className="pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-float">
-              <Loader2 className="size-4 animate-spin text-accent" /> {statusLine}{pct !== null && <span className="tabular-nums text-muted">{pct}%</span>}
+            <div className="pointer-events-none absolute left-1/2 top-3 z-10 w-[min(340px,calc(100%-1.5rem))] -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface/95 shadow-float backdrop-blur">
+              <div className="flex items-center gap-2 px-3 py-2 text-[13px]">
+                <Loader2 className="size-4 shrink-0 animate-spin text-accent" /><span className="min-w-0 flex-1 truncate">{statusLine}</span>{pct !== null && <span className="font-mono text-xs tabular-nums text-muted">{pct}%</span>}
+              </div>
+              <div className="h-0.5 bg-surface-3"><div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${pct ?? 8}%` }} /></div>
             </div>
           )}
 
@@ -1703,13 +1724,13 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
           )}
 
           {cursor && (
-            <div className="pointer-events-none absolute bottom-8 right-3 z-10 hidden rounded-lg border border-border bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-muted shadow-soft backdrop-blur sm:block">
+            <div className="pointer-events-none absolute bottom-8 right-3 z-10 hidden rounded-md border border-border bg-surface/90 px-2 py-1 font-mono text-[11px] tabular-nums text-muted shadow-soft backdrop-blur sm:block">
               {cursor.p[1].toFixed(5)}, {cursor.p[0].toFixed(5)}{cursor.z !== null ? ` · ${cursor.z.toFixed(1)} m` : ""}
             </div>
           )}
 
           {activeSec && (
-            <div className="absolute inset-x-2 bottom-2 z-20 animate-rise rounded-2xl border border-border bg-surface/97 p-3 shadow-float backdrop-blur sm:inset-x-4 sm:bottom-4 sm:p-4">
+            <div className="absolute inset-x-2 bottom-2 z-20 animate-rise rounded-xl border border-border bg-surface/97 p-3 shadow-float backdrop-blur sm:inset-x-4 sm:bottom-4 sm:p-4">
               <div className="mb-1 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold">Section {activeSec.name}–{activeSec.name}′ {activeProfile && <span className="ml-2 font-mono text-xs font-normal text-muted">{activeProfile.length.toFixed(1)} m · {activeProfile.minZ.toFixed(1)}–{activeProfile.maxZ.toFixed(1)} m</span>}</p>
                 <div className="flex items-center gap-1">

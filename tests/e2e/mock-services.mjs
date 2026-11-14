@@ -37,7 +37,7 @@ let flakySeen = new Set();
 let overpassLog = [];
 
 let worldcoverMode = "ok";
-/** Terraslice's own map data: "off" (empty manifest), "on" (a test region over the site) */
+/** TOPOLUMA's own map data: "off" (empty manifest), "on" (a test region over the site) */
 let geodataMode = "off";
 const server = createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);

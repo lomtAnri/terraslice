@@ -1,27 +1,41 @@
 import { ImageResponse } from "next/og";
+import { BRAND } from "@/lib/brand";
 
-export const alt = "Terraslice — site context for any place on Earth";
+export const alt = "TOPOLUMA — terrain intelligence for architecture";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+/** Concentric contour lines of a hill at the right edge, the same language as the mark. */
+function contours() {
+  const out: { d: string; index: boolean }[] = [];
+  for (let i = 0; i < 14; i++) {
+    const rx = 60 + i * 46, ry = 44 + i * 34, cx = 960 - i * 9, cy = 300 + i * 6;
+    const k = 1 + 0.06 * Math.sin(i * 1.7);
+    out.push({ d: `M${cx - rx} ${cy}C${cx - rx} ${cy - ry * 0.9 * k} ${cx - rx * 0.4} ${cy - ry * 1.08} ${cx + rx * 0.1} ${cy - ry}C${cx + rx * 0.7} ${cy - ry * 0.95} ${cx + rx} ${cy - ry * 0.4} ${cx + rx} ${cy + ry * 0.05}C${cx + rx} ${cy + ry * 0.7} ${cx + rx * 0.35} ${cy + ry * k} ${cx - rx * 0.2} ${cy + ry}C${cx - rx * 0.75} ${cy + ry * 0.98} ${cx - rx} ${cy + ry * 0.55} ${cx - rx} ${cy}Z`, index: i % 5 === 0 });
+  }
+  return out;
+}
+
 export default function OpengraphImage() {
-  const rings = [0, 1, 2, 3, 4, 5, 6, 7];
+  const c = BRAND.colors;
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: "#0c0e11", color: "#eef0f3", position: "relative", fontFamily: "sans-serif" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: "#0e1011", color: "#ecebe6", position: "relative", fontFamily: "sans-serif" }}>
         <svg width="1200" height="630" style={{ position: "absolute", left: 0, top: 0 }}>
-          {rings.map((i) => (
-            <ellipse key={i} cx="930" cy="330" rx={90 + i * 52} ry={60 + i * 38} fill="none" stroke={i % 4 === 0 ? "#d79a6a" : "#6b4a33"} strokeWidth={i % 4 === 0 ? 4 : 2} />
-          ))}
-          <line x1="700" y1="560" x2="1150" y2="110" stroke="#ff6b3d" strokeWidth="5" strokeDasharray="18 10" />
+          {contours().map((p, i) => <path key={i} d={p.d} fill="none" stroke={p.index ? c.sand : "#3a3530"} strokeWidth={p.index ? 2.6 : 1.4} />)}
+          <ellipse cx="962" cy="298" rx="34" ry="26" fill={c.greenLight} />
         </svg>
-        <div style={{ display: "flex", flexDirection: "column", padding: 80, maxWidth: 760 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-            <div style={{ width: 64, height: 64, borderRadius: 18, background: "#ff6b3d", display: "flex" }} />
-            <span style={{ fontSize: 44, fontWeight: 700 }}>Terraslice</span>
+        <div style={{ display: "flex", flexDirection: "column", padding: 80, maxWidth: 720 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+            <svg width="60" height="60" viewBox="0 0 32 32">
+              <rect width="32" height="32" rx={BRAND.tileRadius} fill="#ecebe6" />
+              {BRAND.contours.slice(1).map((d, i) => <path key={i} d={d} fill="none" stroke="#0e1011" strokeWidth={BRAND.strokeWidth} />)}
+              <path d={BRAND.summit} fill={c.green} />
+            </svg>
+            <span style={{ fontSize: 34, fontWeight: 700, letterSpacing: 7 }}>{BRAND.name}</span>
           </div>
-          <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.05, marginTop: 70, letterSpacing: -2 }}>Site context for any place on Earth</div>
-          <div style={{ fontSize: 30, color: "#a3a9b4", marginTop: 28 }}>Contours · terrain · buildings · sections → DXF, PDF, SVG, STL, OBJ, IFC</div>
+          <div style={{ fontSize: 70, fontWeight: 700, lineHeight: 1.04, marginTop: 84, letterSpacing: -2 }}>Terrain intelligence for architecture</div>
+          <div style={{ fontSize: 28, color: "#a3a8a6", marginTop: 28 }}>Contours · terrain · buildings · sections · analysis → DXF, PDF, IFC, STL</div>
         </div>
       </div>
     ),

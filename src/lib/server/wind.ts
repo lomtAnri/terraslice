@@ -36,7 +36,7 @@ export async function getWindClimate(lat: number, lng: number): Promise<WindClim
   })}`;
   let body: { hourly?: { time?: string[]; wind_speed_10m?: (number | null)[]; wind_direction_10m?: (number | null)[] }; reason?: string };
   try {
-    const res = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "Terraslice/1.0 (site analysis)" }, signal: AbortSignal.timeout(45_000), cache: "no-store" });
+    const res = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "TOPOLUMA/1.0 (site analysis)" }, signal: AbortSignal.timeout(45_000), cache: "no-store" });
     body = await res.json();
     if (!res.ok) throw new Error(body?.reason || `HTTP ${res.status}`);
   } catch (e) {

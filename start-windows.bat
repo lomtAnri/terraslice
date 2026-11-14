@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Terraslice
+title TOPOLUMA
 
 where node >nul 2>nul
 if errorlevel 1 goto nonode
@@ -41,8 +41,8 @@ call npm run db:migrate
 if errorlevel 1 goto failed
 
 echo.
-echo  Terraslice is running at http://localhost:3000
-echo  Keep this window open while you use it. Close it to stop Terraslice.
+echo  TOPOLUMA is running at http://localhost:3000
+echo  Keep this window open while you use it. Close it to stop TOPOLUMA.
 echo.
 call npx next start -p 3000
 goto :eof
@@ -53,7 +53,7 @@ pause
 exit /b 1
 
 :oldnode
-echo Terraslice needs Node.js 20.9 or newer. Update it from https://nodejs.org and run this file again.
+echo TOPOLUMA needs Node.js 20.9 or newer. Update it from https://nodejs.org and run this file again.
 pause
 exit /b 1
 

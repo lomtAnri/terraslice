@@ -89,6 +89,6 @@ export function planToDxf(plan: Plan, groups: UnderlayGroup[], texts: UnderText[
       }
     }
   }
-  const data = new TextEncoder().encode(w.toString(`${title} - site plan. Coordinates: ${crs}. Made with Terraslice.`));
+  const data = new TextEncoder().encode(w.toString(`${title} - site plan. Coordinates: ${crs}. Made with TOPOLUMA.`));
   return { data, crs, entities };
 }

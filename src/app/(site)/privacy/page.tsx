@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Prose } from "@/components/site/prose";
 
-export const metadata: Metadata = { title: "Privacy", description: "What Terraslice stores and why.", alternates: { canonical: "/privacy" } };
+export const metadata: Metadata = { title: "Privacy", description: "What TOPOLUMA stores and why.", alternates: { canonical: "/privacy" } };
 
 export default function PrivacyPage() {
   return (
-    <Prose title="Privacy" intro="Terraslice keeps as little about you as it can. This page explains what is stored, why, and how to remove it." updated="9 November 2026">
+    <Prose title="Privacy" intro="TOPOLUMA keeps as little about you as it can. This page explains what is stored, why, and how to remove it." updated="9 November 2026">
       <h2>What we store</h2>
       <ul>
         <li><strong>Account:</strong> your name, email address and a salted scrypt hash of your password. We never store the password itself.</li>

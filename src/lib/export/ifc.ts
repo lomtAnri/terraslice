@@ -86,7 +86,7 @@ export function buildIfc(inp: IfcInput, rand: () => number = Math.random): strin
   const uVol = add("IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)");
   const uAng = add("IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)");
   const units = add(`IFCUNITASSIGNMENT((${uLen},${uArea},${uVol},${uAng}))`);
-  const project = add(`IFCPROJECT(${guid()},$,${ifcString(inp.projectName)},${ifcString("Site context generated with Terraslice")},$,$,$,(${ctx}),${units})`);
+  const project = add(`IFCPROJECT(${guid()},$,${ifcString(inp.projectName)},${ifcString("Site context generated with TOPOLUMA")},$,$,$,(${ctx}),${units})`);
   const crs = add(`IFCPROJECTEDCRS(${ifcString(`EPSG:${inp.crs.epsg}`)},${ifcString(inp.crs.name)},'WGS84',$,'UTM',${ifcString(inp.crs.zone)},${uLen})`);
   add(
     `IFCMAPCONVERSION(${ctx},${crs},${ifcReal(inp.map.eastings)},${ifcReal(inp.map.northings)},0.,${ifcReal(inp.map.xAxisAbscissa)},${ifcReal(inp.map.xAxisOrdinate)},${ifcReal(inp.map.scale)})`,
@@ -153,7 +153,7 @@ export function buildIfc(inp: IfcInput, rand: () => number = Math.random): strin
     "ISO-10303-21;",
     "HEADER;",
     "FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');",
-    `FILE_NAME(${ifcString(inp.projectName + ".ifc")},'${stamp}',('Terraslice'),('Terraslice'),'Terraslice','Terraslice','');`,
+    `FILE_NAME(${ifcString(inp.projectName + ".ifc")},'${stamp}',('TOPOLUMA'),('TOPOLUMA'),'TOPOLUMA','TOPOLUMA','');`,
     "FILE_SCHEMA(('IFC4'));",
     "ENDSEC;",
     "DATA;",

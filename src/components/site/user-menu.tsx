@@ -31,7 +31,7 @@ export function UserMenu({ user }: { user: PublicUser }) {
     <Menu
       label="Account"
       trigger={({ open, toggle }) => (
-        <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="menu" className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent ring-offset-2 ring-offset-bg transition hover:ring-2 hover:ring-accent/40" aria-label={`Account menu for ${user.name}`}>
+        <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="menu" className="flex size-8 items-center justify-center rounded-full border border-border bg-surface-2 text-xs font-semibold text-fg ring-offset-2 ring-offset-bg transition hover:ring-2 hover:ring-accent/40" aria-label={`Account menu for ${user.name}`}>
           {initials(user.name)}
         </button>
       )}

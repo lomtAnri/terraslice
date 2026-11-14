@@ -6,21 +6,25 @@ import { Spinner } from "./spinner";
 type Variant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "subtle";
 type Size = "xs" | "sm" | "md" | "lg";
 
+/*
+ * Buttons. primary = ink (graphite on light, warm white on dark) for the one main action of a view;
+ * secondary = terrain green for a second emphasised action; outline / ghost / subtle for the rest.
+ */
 const base =
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background,color,border,box-shadow,transform] duration-150 disabled:pointer-events-none disabled:opacity-50 active:translate-y-px select-none";
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium tracking-[-0.005em] transition-[background,color,border-color,box-shadow,transform,opacity] duration-150 ease-out disabled:pointer-events-none disabled:opacity-45 active:translate-y-px select-none [&_svg]:shrink-0";
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-accent-fg hover:bg-accent-hover shadow-[0_1px_0_rgba(255,255,255,0.15)_inset,0_1px_2px_rgba(0,0,0,0.15)]",
-  secondary: "bg-fg text-bg hover:opacity-90",
-  outline: "border border-border-strong bg-surface text-fg hover:bg-surface-2",
+  primary: "bg-fg text-bg hover:bg-fg/88 shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_1px_2px_rgba(0,0,0,0.18)]",
+  secondary: "bg-accent text-accent-fg hover:bg-accent-hover shadow-[0_1px_2px_rgba(0,0,0,0.12)]",
+  outline: "border border-border-strong bg-surface text-fg hover:border-fg/30 hover:bg-surface-2",
   ghost: "text-fg hover:bg-surface-2",
   subtle: "bg-surface-2 text-fg hover:bg-surface-3",
-  danger: "bg-danger text-white hover:opacity-90",
+  danger: "bg-danger text-white hover:bg-danger/90",
 };
 const sizes: Record<Size, string> = {
   xs: "h-7 px-2 text-xs",
-  sm: "h-8 px-3 text-sm",
-  md: "h-10 px-4 text-sm",
-  lg: "h-12 px-6 text-base",
+  sm: "h-8 px-3 text-[13px]",
+  md: "h-9 px-4 text-sm",
+  lg: "h-11 px-5 text-[15px]",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {

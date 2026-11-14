@@ -19,7 +19,7 @@ export interface ExportFile { name: string; mime: string; data: Uint8Array }
 
 export function slug(s: string): string {
   const t = s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-  return t || "terraslice";
+  return t || "topoluma";
 }
 
 const MIME: Record<string, string> = {
@@ -46,7 +46,7 @@ function headerLines(ctx: ExportContext, what: string): string[] {
   const c = ctx.proj.area.center;
   return [
     `${ctx.title} — ${what}`,
-    `Generated with Terraslice on ${(ctx.now ?? new Date()).toISOString().slice(0, 10)}`,
+    `Generated with TOPOLUMA on ${(ctx.now ?? new Date()).toISOString().slice(0, 10)}`,
     `Area centre ${c[1].toFixed(6)}, ${c[0].toFixed(6)}; ${Math.round(ctx.proj.area.width)} x ${Math.round(ctx.proj.area.height)} m`,
     `Coordinates: ${crsLabel(ctx)}`,
     `Elevations in metres above mean sea level${ctx.settings.terrain.exaggeration !== 1 ? `; terrain exaggerated ${ctx.settings.terrain.exaggeration}x` : ""}`,

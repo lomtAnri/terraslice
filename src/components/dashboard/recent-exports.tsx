@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/spinner";
 import { api } from "@/lib/client/api";
@@ -35,8 +36,8 @@ export function RecentExports() {
     <section aria-labelledby="exports-h">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 id="exports-h" className="text-lg font-semibold">Export history</h2>
-          <p className="text-sm text-muted">The last 50 downloads from saved projects.</p>
+          <h2 id="exports-h" className="text-[17px] font-semibold tracking-tight">Export history</h2>
+          <p className="mt-1 text-[13px] text-muted">The last 50 downloads from saved projects.</p>
         </div>
         <Select aria-label="Filter exports by format" value={format} onChange={(e) => setFormat(e.target.value)} className="sm:w-48">
           <option value="">All formats</option>
@@ -53,23 +54,20 @@ export function RecentExports() {
         ) : rows === null ? (
           <div className="space-y-2 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>
         ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 p-10 text-center">
-            <Download className="size-6 text-subtle" />
-            <p className="text-sm text-muted">{format ? "No exports in this format yet." : "Exports from saved projects will appear here."}</p>
-          </div>
+          <EmptyState icon={<Download />} title={format ? "No exports in this format yet" : "No exports yet"} body={format ? undefined : "Exports from saved projects will appear here."} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead className="border-b border-border bg-surface-2 text-left text-xs uppercase tracking-wide text-subtle">
-                <tr><th className="px-4 py-2.5 font-medium">File</th><th className="px-4 py-2.5 font-medium">Project</th><th className="px-4 py-2.5 font-medium">Formats</th><th className="px-4 py-2.5 text-right font-medium">Size</th><th className="px-4 py-2.5 text-right font-medium">When</th></tr>
+            <table className="w-full min-w-[640px] text-[13px]">
+              <thead className="border-b border-border bg-surface-2/60 text-left">
+                <tr><th className="eyebrow px-4 py-2.5 font-normal">File</th><th className="eyebrow px-4 py-2.5 font-normal">Project</th><th className="eyebrow px-4 py-2.5 font-normal">Formats</th><th className="eyebrow px-4 py-2.5 text-right font-normal">Size</th><th className="eyebrow px-4 py-2.5 text-right font-normal">When</th></tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {rows.map((r) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} className="transition-colors hover:bg-surface-2/50">
                     <td className="max-w-[260px] truncate px-4 py-3 font-mono text-xs">{r.fileName}</td>
-                    <td className="px-4 py-3">{r.projectId && r.projectName ? <Link href={`/studio/${r.projectId}`} className="text-accent hover:underline">{r.projectName}</Link> : <span className="text-subtle">—</span>}</td>
-                    <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{r.formats.map((f) => <span key={f} className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{LABEL(f)}</span>)}</div></td>
-                    <td className="px-4 py-3 text-right tabular-nums text-muted">{formatBytes(r.sizeBytes)}</td>
+                    <td className="px-4 py-3">{r.projectId && r.projectName ? <Link href={`/studio/${r.projectId}`} className="text-fg hover:text-accent">{r.projectName}</Link> : <span className="text-subtle">—</span>}</td>
+                    <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{r.formats.map((f) => <span key={f} className="rounded border border-border bg-surface-2/60 px-1.5 py-0.5 text-[11px] text-muted">{LABEL(f)}</span>)}</div></td>
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-muted">{formatBytes(r.sizeBytes)}</td>
                     <td className="px-4 py-3 text-right text-muted" title={new Date(r.createdAt).toLocaleString()}>{timeAgo(r.createdAt)}</td>
                   </tr>
                 ))}

@@ -142,6 +142,7 @@ export async function downloadProjectFile(projectId: string, id: string): Promis
 // --- the draft's files across signing in ---------------------------------------------------------
 
 export type DraftFiles = Record<string, { name: string; bytes: Uint8Array }>;
+// IndexedDB name kept from before the rename so stored draft files are not lost
 const DB = "terraslice", STORE = "draft-files", KEY = "current";
 
 function open(): Promise<IDBDatabase> {
