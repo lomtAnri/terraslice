@@ -8,12 +8,47 @@ export const DEM_URL = process.env.NEXT_PUBLIC_DEM_URL === "none" ? null : proce
 export const DEM_URLS: DemUrls = { primary: DEM_URL, fallback: TERRAIN_URL };
 const STYLE_BASE = process.env.NEXT_PUBLIC_MAP_STYLE_BASE || "https://tiles.openfreemap.org/styles";
 const GLYPHS = process.env.NEXT_PUBLIC_MAP_GLYPHS || "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
-const SATELLITE = process.env.NEXT_PUBLIC_SATELLITE_URL || "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg";
-
 export type Basemap = "map" | "satellite" | "plain";
 
-/** Basemap style: OpenFreeMap vector styles, Sentinel-2 cloudless imagery, or a plain background for focus. */
-export function basemapStyle(kind: Basemap, dark: boolean): string | StyleSpecification {
+export interface SatelliteSource {
+  id: "esri" | "eox" | "custom";
+  tiles: string[];
+  maxzoom: number;
+  attribution: string;
+}
+
+/**
+ * Satellite imagery for the "Satellite" basemap, shown on screen only (never in exports).
+ * - Esri World Imagery (sub-metre in many cities, up to zoom 19 here) when an ArcGIS Location Platform
+ *   API key is set (`NEXT_PUBLIC_ARCGIS_API_KEY`). The key is public by nature (it is in every tile URL),
+ *   so it must be restricted to this site's referrers in the ArcGIS dashboard. Esri requires
+ *   "Powered by Esri" and the data providers in the attribution.
+ * - otherwise Sentinel-2 cloudless 2016 by EOX (10 m, CC BY 4.0), the previous default;
+ * - `NEXT_PUBLIC_SATELLITE_URL` overrides both with any XYZ raster template.
+ */
+export function satelliteSource(env: { url?: string; arcgisKey?: string } = { url: process.env.NEXT_PUBLIC_SATELLITE_URL, arcgisKey: process.env.NEXT_PUBLIC_ARCGIS_API_KEY }): SatelliteSource {
+  if (env.url) return { id: "custom", tiles: [env.url], maxzoom: 19, attribution: "Satellite imagery" };
+  const key = env.arcgisKey?.trim();
+  if (key) {
+    return {
+      id: "esri",
+      tiles: [`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(key)}`],
+      maxzoom: 19,
+      attribution: '<a href="https://www.esri.com" target="_blank" rel="noopener">Powered by Esri</a> · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    };
+  }
+  return {
+    id: "eox",
+    tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"],
+    maxzoom: 16,
+    attribution: '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (Copernicus Sentinel data 2016)',
+  };
+}
+
+const SATELLITE = satelliteSource();
+
+/** Basemap style: OpenFreeMap vector styles, satellite imagery (Esri or Sentinel-2), or a plain background for focus. */
+export function basemapStyle(kind: Basemap, dark: boolean, sat: SatelliteSource = SATELLITE): string | StyleSpecification {
   if (process.env.NEXT_PUBLIC_MAP_STYLE) return process.env.NEXT_PUBLIC_MAP_STYLE;
   if (kind === "map") return `${STYLE_BASE}/${dark ? "dark" : "positron"}`;
   if (kind === "satellite") {
@@ -21,12 +56,10 @@ export function basemapStyle(kind: Basemap, dark: boolean): string | StyleSpecif
       version: 8,
       glyphs: GLYPHS,
       sources: {
-        satellite: {
-          type: "raster", tiles: [SATELLITE], tileSize: 256, maxzoom: 16,
-          attribution: '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (Copernicus Sentinel data 2016)',
-        },
+        satellite: { type: "raster", tiles: sat.tiles, tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution },
       },
-      layers: [{ id: "satellite", type: "raster", source: "satellite", paint: { "raster-saturation": -0.1 } }],
+      // Sentinel-2 at 10 m reads better slightly desaturated; aerial-grade imagery is shown as delivered
+      layers: [{ id: "satellite", type: "raster", source: "satellite", paint: { "raster-saturation": sat.id === "eox" ? -0.1 : 0 } }],
     };
   }
   return {

@@ -58,6 +58,7 @@ export async function mockTiles(ctx: BrowserContext | Page) {
   await ctx.route(/tiles\.openfreemap\.org\/styles\//, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.openfreemap\.org\/fonts\//, (r) => r.fulfill({ status: 200, contentType: "application/x-protobuf", body: Buffer.alloc(0), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.openfreemap\.org\/planet/, (r) => r.fulfill({ status: 503, body: "" }));
+  await ctx.route(/ibasemaps-api\.arcgis\.com/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png(1, 1, new Uint8Array([190, 200, 180, 255])), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.maps\.eox\.at/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png(1, 1, new Uint8Array([200, 210, 190, 255])), headers: { "access-control-allow-origin": "*" } }));
   await ctx.route(/tiles\.mapterhorn\.com\/(\d+)\/(\d+)\/(\d+)\.webp/, (r) => {
     const [z, x, y] = /\/(\d+)\/(\d+)\/(\d+)\.webp/.exec(r.request().url())!.slice(1).map(Number);

@@ -41,7 +41,7 @@ export default function DataSourcesPage() {
       <h2 id="basemaps">Background maps</h2>
       <ul>
         <li>Street map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> styles built on OpenMapTiles.</li>
-        <li>Satellite: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (10 m resolution, Copernicus Sentinel data 2016).</li>
+        <li>Satellite: <a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener">Esri World Imagery</a> (Esri, Maxar, Earthstar Geographics and the GIS User Community; one metre or better in many places), or <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (10 m, Copernicus Sentinel data 2016) where Esri imagery is not configured. Satellite imagery is only shown on screen and is never part of an export.</li>
         <li>Place search: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> with Nominatim as a fallback.</li>
       </ul>
 
@@ -53,6 +53,7 @@ export default function DataSourcesPage() {
           <tr><td>Mapterhorn elevation</td><td>Open licences of each source (Copernicus full, free and open licence; CC BY and government open data licences)</td><td>Credit “© Mapterhorn” and “Copernicus GLO-30 © DLR e.V., Airbus Defence and Space, provided under COPERNICUS by the European Union and ESA”. Exports already include the credit.</td></tr>
           <tr><td>Terrain Tiles (fallback)</td><td>Mixed open licences (public domain and attribution)</td><td>Credit “Terrain Tiles on AWS / Mapzen” where practical.</td></tr>
           <tr><td>ESA WorldCover 2021</td><td>CC BY 4.0</td><td>Credit “© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)”. Exports already include a credit.</td></tr>
+          <tr><td>Esri World Imagery</td><td>Esri terms of use</td><td>Only shown on screen with “Powered by Esri” and its providers; it is not part of exports.</td></tr>
           <tr><td>Sentinel-2 cloudless 2016</td><td>CC BY 4.0</td><td>Only shown on screen; it is not part of exports.</td></tr>
         </tbody>
       </table>
