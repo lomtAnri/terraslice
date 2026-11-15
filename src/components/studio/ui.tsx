@@ -6,7 +6,7 @@ export function PanelSection({ title, description, children, action, className }
     <section className={cn("border-b border-border px-4 py-4 last:border-b-0", className)}>
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-semibold tracking-tight text-fg">{title}</h3>
+          <h2 className="text-[13px] font-semibold tracking-tight text-fg">{title}</h2>
           {description && <p className="mt-0.5 text-xs leading-relaxed text-muted">{description}</p>}
         </div>
         {action}

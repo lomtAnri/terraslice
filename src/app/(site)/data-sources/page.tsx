@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Prose } from "@/components/site/prose";
 import { pageMetadata } from "@/lib/seo";
 
@@ -19,6 +20,7 @@ export default function DataSourcesPage() {
       </ul>
       <p>If Mapterhorn does not answer, TOPOLUMA falls back to <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles on AWS</a> (SRTM and national data, assembled by Mapzen). Empty patches in any tile are rebuilt from coarser data rather than shown as holes, and you are told when that happens.</p>
       <p>TOPOLUMA reads the tiles at up to zoom 15 and interpolates between source samples. Smoothing is applied before contouring so that a 30 m grid does not show as stair-steps. Both Copernicus GLO-30 and SRTM are surface models: in dense forest and cities the ground can read several metres high.</p>
+      <p>Want to compare the free elevation datasets yourself, or download one? The <Link href="/guides/free-dem-elevation-data-sources">guide to free DEM data</Link> compares Copernicus, FABDEM, AW3D30, NASADEM, USGS 3DEP and national lidar.</p>
 
       <h2 id="accuracy">What the accuracy means for your project</h2>
       <ul>

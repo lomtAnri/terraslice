@@ -128,6 +128,7 @@ test.describe("marketing site", () => {
     const res = await page.goto("/no-such-page");
     expect(res?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "This page is off the map" })).toBeVisible();
+    await expect(page).toHaveTitle("Page not found · TOPOLUMA");
     await page.getByRole("link", { name: "Go home" }).click();
     await page.waitForURL((u) => u.pathname === "/");
     con.assertClean();
@@ -209,6 +210,41 @@ test.describe("marketing site", () => {
     const html = await (await request.get("/studio")).text();
     expect(html.match(/<h1[\s>]/g)?.length).toBe(1);
     expect(html).toContain("TOPOLUMA studio: contours and 3D terrain for any site</h1>");
+    // a main landmark, and panel headings one level below the page heading
+    expect(html).toMatch(/role="main"/);
+    expect(html).not.toMatch(/<h3[\s>]/);
+  });
+
+  test("main solution pages show a real screenshot, who uses it and an FAQ that matches its markup", async ({ page }) => {
+    for (const [path, guide] of [["/solutions/contour-line-generator", "Guide: Export contour lines to DXF"], ["/solutions/3d-terrain-generator", "Guide: 3D print a terrain model"]] as const) {
+      await page.goto(path);
+      const img = page.locator("article figure img");
+      await expect(img).toBeVisible();
+      expect((await img.getAttribute("alt"))?.length).toBeGreaterThan(40);
+      expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+      await expect(page.getByRole("heading", { level: 2, name: "Who uses it, and for what" })).toBeVisible();
+      const ld = (await page.locator('script[type="application/ld+json"]').evaluateAll((ss) => ss.map((x) => JSON.parse(x.textContent || "{}")))).flatMap((j) => j["@graph"] ?? [j]);
+      const faq = ld.find((j) => j["@type"] === "FAQPage");
+      const shown = await page.locator("section[aria-labelledby=faq] dt").allTextContents();
+      expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(shown);
+      expect(shown.length).toBeGreaterThanOrEqual(4);
+      expect(ld.find((j) => j["@type"] === "HowTo").image).toContain("/images/solutions/");
+      await expect(page.getByRole("link", { name: guide })).toBeVisible();
+      await expect(page.getByRole("complementary").getByRole("link", { name: /Open the studio/ })).toHaveAttribute("href", "/studio");
+    }
+  });
+
+  test("the elevation data and 3D printing guides are published with sources", async ({ page }) => {
+    await page.goto("/guides/free-dem-elevation-data-sources");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Free DEM and elevation data: where to download it, and which one to use");
+    await expect(page.getByRole("table")).toContainText("FABDEM");
+    const external = page.locator('article a[href^="https://"]');
+    expect(await external.count()).toBeGreaterThanOrEqual(5);
+    for (const rel of await external.evaluateAll((as) => as.map((a) => a.getAttribute("rel")))) expect(rel).toContain("noopener");
+    await page.goto("/guides/3d-print-terrain-model-stl");
+    await expect(page.getByRole("heading", { level: 2, name: "Work out the scale first" })).toBeVisible();
+    await page.goto("/data-sources");
+    await expect(page.getByRole("link", { name: "guide to free DEM data" })).toHaveAttribute("href", "/guides/free-dem-elevation-data-sources");
   });
 
   test("pages kept out of the index do not point their canonical at the home page", async ({ request }) => {

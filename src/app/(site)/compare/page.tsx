@@ -33,6 +33,19 @@ export default function ComparePage() {
           </li>
         ))}
       </ul>
+
+      <h2 className="mt-14 text-xl font-semibold tracking-tight">How these comparisons are made</h2>
+      <ul className="mt-4 space-y-2 pl-5 text-[15px] text-muted [&>li]:list-disc">
+        <li>Facts about the other tool come only from its own public website and documentation, and each page shows the date they were checked.</li>
+        <li>Facts about {SITE.name} describe the product as it works today, including its limits, not plans.</li>
+        <li>Each page says plainly where the other tool is the better choice, so you can pick the right one for the job.</li>
+        <li>Prices and limits change. If something on a comparison is out of date, <Link href="/contact" className="font-medium text-accent hover:underline">tell us</Link> and we will correct it.</li>
+      </ul>
+
+      <h2 className="mt-14 text-xl font-semibold tracking-tight">Looking for a specific task?</h2>
+      <p className="mt-3 text-[15px] text-muted">
+        See what {SITE.name} does for <Link href="/solutions/contour-line-generator" className="font-medium text-accent hover:underline">contour lines</Link>, <Link href="/solutions/3d-terrain-generator" className="font-medium text-accent hover:underline">3D terrain</Link>, <Link href="/solutions/cad-terrain-export" className="font-medium text-accent hover:underline">terrain in CAD and BIM</Link> and <Link href="/solutions/architectural-site-analysis-software" className="font-medium text-accent hover:underline">site analysis</Link>, or read the <Link href="/guides" className="font-medium text-accent hover:underline">guides</Link>.
+      </p>
     </div>
   );
 }

@@ -1493,7 +1493,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+      <div role="main" id="main" className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
         <aside className={cn("flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-surface md:w-[404px] md:flex-row md:border-r md:border-t-0", mobilePanel ? "h-[52%] md:h-auto" : "h-auto md:h-auto")} aria-label="Studio controls">
           <div className="flex shrink-0 items-center border-b border-border md:w-16 md:flex-col md:items-stretch md:border-b-0 md:border-r md:bg-bg/60 md:py-2">
             <div role="tablist" aria-label="Studio steps" className="grid flex-1 grid-cols-8 md:flex md:flex-none md:flex-col md:gap-0.5 md:px-1.5">

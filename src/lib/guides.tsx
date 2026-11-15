@@ -213,6 +213,140 @@ export const GUIDES: Guide[] = [
       </>
     ),
   },
+  {
+    slug: "3d-print-terrain-model-stl",
+    title: "How to 3D print a terrain model from real elevation data (STL)",
+    short: "3D print a terrain model",
+    description: "Turn any site or mountain into a printable STL: choosing the print size, base thickness and vertical exaggeration, plus slicer settings for a clean terrain print.",
+    published: "2026-11-16",
+    updated: "2026-11-16",
+    minutes: 8,
+    related: ["free-dem-elevation-data-sources", "choosing-contour-interval", "terrain-ifc-revit-archicad"],
+    body: (
+      <>
+        <p>A printed terrain model explains a site faster than any drawing: where the ground rises, where the valley runs, how a building would sit on the slope. This guide goes from a place on the map to an STL that slices without repairs, and explains the three numbers that decide whether the print looks right: the print size, the base and the vertical exaggeration.</p>
+
+        <h2 id="steps">The workflow in TOPOLUMA</h2>
+        <ol>
+          <li><strong>Choose the area.</strong> In the <A href="/studio">studio</A>, search the place and draw a rectangle. The model is scaled by its longest side, so a square area uses a square print bed best.</li>
+          <li><strong>Set the terrain.</strong> In <em>Layers → 3D terrain surface</em>, choose the mesh resolution (2 m to 50 m), the vertical exaggeration (1× to 5×) and the <em>Solid base (STL)</em>, the thickness below the lowest point of the terrain, in real-world metres.</li>
+          <li><strong>Decide on buildings and trees.</strong> Buildings are extruded OpenStreetMap footprints; trees are small low-poly shapes. Both print well only at large scales (see below), so turn them off for a landscape model.</li>
+          <li><strong>Generate the preview</strong> and look at the site in 3D view.</li>
+          <li><strong>Export.</strong> In <em>Export</em>, tick <em>STL</em> and set <em>Print size (STL)</em>: the length of the longest side of the printed model in millimetres (20 to 2,000 mm). Leave it empty for a model at real size in metres. The download is a binary STL; the README states the units and the print size.</li>
+        </ol>
+
+        <h2 id="scale">Work out the scale first</h2>
+        <p>Everything else follows from the scale of the print: the print size divided by the real length of the longest side.</p>
+        <ul>
+          <li>An area 3 km wide printed at 150 mm is at <strong>1:20,000</strong>: 1 mm on the print is 20 m on the ground.</li>
+          <li>An area 600 m wide printed at 200 mm is at <strong>1:3,000</strong>: 1 mm is 3 m.</li>
+        </ul>
+        <p>The base thickness is entered in real metres because it belongs to the terrain, not to the printer. To get a base of a given printed thickness, multiply by the scale: <code>base in metres = printed base in mm × scale ÷ 1,000</code>. At 1:20,000, a 3 mm base needs 60 m; at 1:3,000 it needs 9 m. The default of 10 m is fine for small sites and too thin for large areas.</p>
+
+        <h2 id="exaggeration">Vertical exaggeration</h2>
+        <p>At small scales, real relief prints flatter than people expect. A hill rising 100 m is 5 mm tall at 1:20,000, which reads as texture rather than a hill. Exaggeration multiplies every height in the model to make the relief readable. As a starting point:</p>
+        <table>
+          <thead><tr><th>Terrain</th><th>Starting exaggeration</th></tr></thead>
+          <tbody>
+            <tr><td>High mountains (relief over 1,000 m in the area)</td><td>1× to 1.5×</td></tr>
+            <tr><td>Hills and valleys</td><td>1.5× to 2×</td></tr>
+            <tr><td>Gentle or flat land</td><td>2× to 3×, more for very flat sites</td></tr>
+          </tbody>
+        </table>
+        <p>Say on the model or its label that the heights are exaggerated, and by how much. For a model used to judge slopes or views, keep it at 1×.</p>
+
+        <h2 id="resolution">Mesh resolution and detail</h2>
+        <p>The detail in a print is limited by three things: the elevation data, the mesh and the printer. In most of the world the data is <A href="/data-sources">Copernicus GLO-30</A>, one height every 30 m; in countries with open lidar it can be 1 m or finer. A 0.4 mm nozzle draws features down to roughly half a millimetre.</p>
+        <ul>
+          <li>At 1:20,000, one 30 m data cell is 1.5 mm on the print, so the data, not the printer, limits the detail. A 10 m or 20 m mesh is enough.</li>
+          <li>At 1:3,000, one 30 m cell is 10 mm: the surface will look smooth and rounded. A finer mesh makes it smoother, not more detailed. Where lidar data exists, a 2 m or 5 m mesh shows real detail at this scale.</li>
+          <li>For large areas the mesh is coarsened automatically so the file stays workable.</li>
+        </ul>
+
+        <h2 id="buildings">Buildings and trees</h2>
+        <p>A 10 m building is 0.5 mm on a 1:20,000 print, below what most printers show cleanly, and trees are smaller still. Buildings start to read at around 1:5,000 and larger (towns and neighbourhoods), and become the point of the model at 1:1,000 to 1:2,000. Heights come from OpenStreetMap where they are mapped and from your default height elsewhere, so check the buildings that matter. The STL keeps buildings and trees as separate closed bodies standing on the terrain; most slicers merge them when slicing, and their repair function fixes the rest.</p>
+
+        <h2 id="slicer">Slicer settings that work for terrain</h2>
+        <ul>
+          <li><strong>Units:</strong> a scaled STL is in millimetres, so it should import at the print size you set. An unscaled one is in metres and will look enormous.</li>
+          <li><strong>Orientation:</strong> print flat on the base. Terrain has no overhangs, so supports are rarely needed.</li>
+          <li><strong>Layer height:</strong> 0.1 to 0.15 mm makes the terracing of gentle slopes much less visible than 0.2 mm or more, at the cost of print time.</li>
+          <li><strong>Infill:</strong> a terrain model is mostly solid volume, so 10% to 15% infill is enough and saves material. Use enough top layers to close the surface.</li>
+          <li><strong>Contour bands:</strong> a filament change or a pause at chosen heights gives coloured height bands, like a printed hypsometric map. The layer height in the slicer tells you which layer matches which elevation.</li>
+        </ul>
+
+        <h2 id="limits">Limits</h2>
+        <p>The model follows the elevation data, so it shows the shape of the land, not small features. Copernicus GLO-30 is a surface model: forests and dense cities can print as raised patches. The <A href="/guides/free-dem-elevation-data-sources">guide to free elevation data</A> explains the difference between surface and terrain models, and which data is used where.</p>
+      </>
+    ),
+  },
+  {
+    slug: "free-dem-elevation-data-sources",
+    title: "Free DEM and elevation data: where to download it, and which one to use",
+    short: "Free DEM data sources",
+    description: "Copernicus GLO-30, FABDEM, AW3D30, NASADEM, USGS 3DEP and national lidar compared: resolution, coverage, licence, and bare ground or treetops.",
+    published: "2026-11-16",
+    updated: "2026-11-16",
+    minutes: 9,
+    related: ["dem-to-dxf-contours", "choosing-contour-interval", "3d-print-terrain-model-stl"],
+    body: (
+      <>
+        <p>Every contour, terrain mesh and slope map starts from a digital elevation model (DEM): a grid of heights. Several good ones are free, but they differ in resolution, coverage, licence, and in what they actually measure. This guide compares the main free datasets and helps you pick one for a site. Facts were checked against each provider&apos;s own documentation in November 2026.</p>
+
+        <h2 id="dsm-dtm">Surface or terrain: the difference that matters most</h2>
+        <ul>
+          <li><strong>DEM</strong> is the general term for any grid of elevations.</li>
+          <li>A <strong>DSM (digital surface model)</strong> measures the top of whatever is there: roofs, tree canopies, bridges. Most global satellite models are surface models.</li>
+          <li>A <strong>DTM (digital terrain model)</strong> is the bare ground, with buildings and vegetation removed. National lidar surveys usually publish one.</li>
+        </ul>
+        <p>In open land the two are close. In a forest a DSM can put the &quot;ground&quot; at canopy height, many metres up, and in a city every block becomes a bump. For site design that means contours that wobble through a wood or a slope that is really a row of houses. If the site is wooded or built up, prefer a DTM or read the DSM with that in mind.</p>
+
+        <h2 id="compare">The main free datasets</h2>
+        <table>
+          <thead><tr><th>Dataset</th><th>Type</th><th>Resolution</th><th>Coverage</th><th>Licence and access</th></tr></thead>
+          <tbody>
+            <tr><td>Copernicus DEM GLO-30</td><td>DSM</td><td>1 arc-second (about 30 m)</td><td>Global</td><td>Free and open licence; free registration, also on AWS Open Data</td></tr>
+            <tr><td>Copernicus DEM GLO-90</td><td>DSM</td><td>3 arc-seconds (about 90 m)</td><td>Global</td><td>Free and open licence</td></tr>
+            <tr><td>FABDEM</td><td>DTM (forests and buildings removed)</td><td>1 arc-second (about 30 m)</td><td>60° S to 80° N</td><td>CC BY-NC-SA 4.0: non-commercial; commercial licence from Fathom</td></tr>
+            <tr><td>ALOS World 3D (AW3D30)</td><td>DSM</td><td>1 arc-second (about 30 m)</td><td>Global</td><td>Free for commercial and non-commercial use under JAXA&apos;s terms; registration</td></tr>
+            <tr><td>NASADEM (reprocessed SRTM)</td><td>Surface (radar)</td><td>1 arc-second (about 30 m)</td><td>60° N to 56° S</td><td>US Government work; NASA Earthdata account</td></tr>
+            <tr><td>USGS 3DEP</td><td>DTM (bare earth)</td><td>1 m from lidar where available; 1/3 arc-second (about 10 m) seamless</td><td>United States</td><td>Free, no use restrictions</td></tr>
+            <tr><td>National lidar models</td><td>Usually DTM, often also DSM</td><td>About 0.5 m to 2 m</td><td>Countries that publish openly</td><td>Varies: open government licences, CC BY, and some non-commercial</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="copernicus">Copernicus DEM</h2>
+        <p>The <a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM" target="_blank" rel="noopener">Copernicus DEM</a> is derived from the TanDEM-X radar mission and is the usual first choice for a global 30 m model. It is a surface model, edited to flatten water bodies and keep rivers flowing downhill. A 10 m version (EEA-10) covers Europe but is not released to the general public. A small number of GLO-30 tiles are not public; some services, such as Sentinel Hub, fill them with GLO-90. Heights are relative to the EGM2008 geoid.</p>
+
+        <h2 id="fabdem">FABDEM</h2>
+        <p><a href="https://data.bris.ac.uk/data/dataset/s5hqmjcdj8yo2ibzi9b4ew3sn" target="_blank" rel="noopener">FABDEM</a>, from the University of Bristol and Fathom, is Copernicus GLO-30 with tree and building heights removed by machine learning. It is the closest thing to a global bare-earth model at 30 m, and was designed with flood modelling in mind. The catch is the licence: CC BY-NC-SA 4.0 does not allow commercial use without a separate licence, which rules it out for much paid design work.</p>
+
+        <h2 id="alos">ALOS World 3D (AW3D30)</h2>
+        <p><a href="https://www.eorc.jaxa.jp/ALOS/en/dataset/aw3d30/aw3d30_e.htm" target="_blank" rel="noopener">AW3D30</a> is JAXA&apos;s free 30 m surface model, resampled from a commercial 5 m model built from optical stereo images taken by the ALOS satellite between 2006 and 2011. It needs a free account, and its optical source images could not see through clouds, snow or ice, so check its quality in such places. It is a good second opinion where Copernicus looks wrong.</p>
+
+        <h2 id="nasadem">NASADEM and SRTM</h2>
+        <p>SRTM, flown on the Space Shuttle in February 2000, was the standard free DEM for two decades. <a href="https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001" target="_blank" rel="noopener">NASADEM</a> reprocesses the same radar data with better void filling and accuracy. It covers land between 60° N and 56° S, about 80% of the land surface. For most places Copernicus GLO-30 is newer and more accurate, but NASADEM&apos;s public-domain status keeps it useful.</p>
+
+        <h2 id="3dep">USGS 3DEP (United States)</h2>
+        <p>In the United States, the <a href="https://www.usgs.gov/3d-elevation-program/about-3dep-products-services" target="_blank" rel="noopener">3D Elevation Program</a> publishes bare-earth DEMs from lidar at 1 m where it has been flown, a seamless 1/3 arc-second (about 10 m) model for the whole country, and the lidar point clouds themselves, all free and without use restrictions through The National Map. For a US site it beats every global model.</p>
+
+        <h2 id="national">National lidar elsewhere</h2>
+        <p>A growing number of countries publish lidar terrain models openly, often at 0.5 m to 1 m: Switzerland&apos;s swissALTI3D, England&apos;s Environment Agency data, and many other national and regional surveys, so far mostly in Europe and North America. They are the best data you can get without commissioning a survey. Check each licence: many require attribution, such as the UK Open Government Licence, and a few are non-commercial.</p>
+
+        <h2 id="choose">Which one to use</h2>
+        <ul>
+          <li><strong>A national lidar model exists for the site:</strong> use it. Nothing global comes close.</li>
+          <li><strong>Global, commercial project:</strong> Copernicus GLO-30, checked against AW3D30 where the result looks odd.</li>
+          <li><strong>Global, wooded or built-up site, non-commercial:</strong> FABDEM gives a better ground surface.</li>
+          <li><strong>Large regional overview:</strong> GLO-90 is lighter and enough for maps at 1:100,000 and smaller.</li>
+        </ul>
+        <p>Whatever the source, a free DEM is a design base, not a survey. Vertical errors of several metres are normal for the 30 m global models, more in steep or forested terrain.</p>
+
+        <h2 id="topoluma">How TOPOLUMA chooses</h2>
+        <p>You do not need to download or merge tiles to use this data. TOPOLUMA reads terrain from <a href="https://mapterhorn.com" target="_blank" rel="noopener">Mapterhorn</a>, an open project that combines Copernicus GLO-30 worldwide with open national elevation models where they exist, and serves the best one for each place. The <A href="/data-sources">data sources page</A> lists the sources and their credits, and every export says which data was used. Draw an area in the <A href="/studio">studio</A> to get contours, a 3D model or slope diagrams from it; the <A href="/guides/dem-to-dxf-contours">DEM to DXF guide</A> covers doing the conversion yourself in QGIS.</p>
+      </>
+    ),
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);
