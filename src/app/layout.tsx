@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: SITE.description,
   applicationName: SITE.name,
   keywords: ["contour lines", "topography", "DXF", "site plan", "terrain model", "IFC", "STL", "site section", "architecture", "landscape", "OpenStreetMap"],
-  openGraph: { type: "website", siteName: SITE.name, title: `${SITE.name} — ${SITE.tagline}`, description: SITE.description, url: "/" },
+  openGraph: { type: "website", siteName: SITE.name, locale: "en_US", title: `${SITE.name} — ${SITE.tagline}`, description: SITE.description },
   twitter: { card: "summary_large_image", title: `${SITE.name} — ${SITE.tagline}`, description: SITE.description },
   robots: { index: true, follow: true },
   // Google Search Console (URL-prefix property); a Domain property is verified with a DNS TXT record instead

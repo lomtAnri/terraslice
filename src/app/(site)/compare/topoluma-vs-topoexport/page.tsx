@@ -4,19 +4,20 @@ import Link from "next/link";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { ButtonLink } from "@/components/ui/button";
 import { CHECKED, CHECKED_LABEL, FAQ, ROWS, SOURCES, TOPOEXPORT_STRENGTHS, TOPOLUMA_STRENGTHS, UPDATED } from "@/lib/compare/topoexport";
-import { articleLd, ldJson } from "@/lib/seo";
+import { articleLd, ldJson, pageMetadata } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 
 const PATH = "/compare/topoluma-vs-topoexport";
 const TITLE = "TopoExport alternative: TOPOLUMA vs TopoExport, compared honestly";
 const DESCRIPTION = "Looking for a TopoExport alternative? TOPOLUMA and TopoExport both turn a place into CAD and 3D files. Prices, area limits, terrain data, formats and analysis side by side, with where each one is the better choice.";
 
-export const metadata: Metadata = {
-  title: { absolute: "TopoExport alternative — TOPOLUMA vs TopoExport compared" },
+export const metadata: Metadata = pageMetadata({
+  title: "TopoExport alternative — TOPOLUMA vs TopoExport compared",
   description: DESCRIPTION,
-  alternates: { canonical: PATH },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: PATH, type: "article" },
-};
+  path: PATH,
+  absoluteTitle: true,
+  article: { published: CHECKED, modified: UPDATED },
+});
 
 export default function CompareTopoExport() {
   const ld = {

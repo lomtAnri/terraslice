@@ -4,12 +4,13 @@ import Link from "next/link";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { CHECKED_LABEL } from "@/lib/compare/topoexport";
 import { SITE } from "@/lib/site";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Compare TOPOLUMA with other terrain export tools",
   description: "How TOPOLUMA compares with other tools that export topography, contours and site models to CAD, BIM and 3D formats, with each tool's facts taken from its own website.",
-  alternates: { canonical: "/compare" },
-};
+  path: "/compare",
+});
 
 const COMPARISONS = [
   { href: "/compare/topoluma-vs-topoexport", title: "TopoExport alternative: TOPOLUMA vs TopoExport", body: "Prices, area limits, terrain data, formats, sections and analysis side by side, and when each one is the better choice.", checked: CHECKED_LABEL },

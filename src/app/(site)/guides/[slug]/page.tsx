@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { ButtonLink } from "@/components/ui/button";
 import { guideBySlug, GUIDES } from "@/lib/guides";
-import { articleLd, ldJson } from "@/lib/seo";
+import { articleLd, ldJson, pageMetadata } from "@/lib/seo";
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -15,13 +15,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const g = guideBySlug((await params).slug);
   if (!g) return {};
-  const url = `/guides/${g.slug}`;
-  return {
-    title: g.title,
-    description: g.description,
-    alternates: { canonical: url },
-    openGraph: { title: g.title, description: g.description, url, type: "article", publishedTime: g.published, modifiedTime: g.updated },
-  };
+  return pageMetadata({ title: g.title, description: g.description, path: `/guides/${g.slug}`, article: { published: g.published, modified: g.updated } });
 }
 
 const date = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });

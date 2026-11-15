@@ -607,7 +607,9 @@ async function banners() {
   // YouTube: 2560×1440, everything essential inside the 1546×423 safe area in the centre.
   {
     const W = 2560, H = 1440;
-    await save("banners/youtube-banner-2560x1440", doc(W, H, bannerBg(W, H, 24, { levels: 40 }) + scrim((W - 2000) / 2, (H - 760) / 2, 2000, 760, "center") + bannerContent(W / 2, H / 2 + 70, 1.55), C.ink), W, H);
+    // The lockup, tagline and URL block is about 290 px tall at this scale and is centred on the
+    // middle of the image, so it sits inside the 1546×423 "all devices" area (y 508–932) with margin.
+    await save("banners/youtube-banner-2560x1440", doc(W, H, bannerBg(W, H, 24, { levels: 40 }) + scrim((W - 1900) / 2, (H - 620) / 2, 1900, 620, "center") + bannerContent(W / 2, H / 2, 1.3), C.ink), W, H);
   }
   // Pinterest profile cover: 16:9.
   {

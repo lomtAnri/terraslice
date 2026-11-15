@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { LegalValue } from "@/components/site/legal-value";
 import { Prose } from "@/components/site/prose";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Refunds and cancellation", description: "How to cancel a TOPOLUMA subscription and when you can get a refund.", alternates: { canonical: "/refunds" } };
+export const metadata: Metadata = pageMetadata({ title: "Refunds and cancellation", description: "How to cancel a TOPOLUMA subscription and when you can get a refund.", path: "/refunds" });
 
 export default function RefundsPage() {
   return (

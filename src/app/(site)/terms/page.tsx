@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { LegalValue } from "@/components/site/legal-value";
 import { Prose } from "@/components/site/prose";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Terms of use", description: "The terms for using TOPOLUMA: who provides it, accuracy limits, your exports and their licences, fair use, accounts, paid plans and liability.", alternates: { canonical: "/terms" } };
+export const metadata: Metadata = pageMetadata({ title: "Terms of use", description: "The terms for using TOPOLUMA: who provides it, accuracy limits, your exports and their licences, fair use, accounts, paid plans and liability.", path: "/terms" });
 
 export default function TermsPage() {
   return (

@@ -177,10 +177,38 @@ test.describe("marketing site", () => {
       expect(title, path).toBeTruthy();
       expect(description.length, `${path} description`).toBeGreaterThan(50);
       expect(new URL(canonical).pathname.replace(/\/$/, "") || "/", `${path} canonical`).toBe(path.replace(/\/$/, "") || "/");
+      // share tags describe this page, not the home page, and always carry the share image
+      const meta = (attr: string, key: string) => new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`).exec(html)?.[1] ?? "";
+      expect(meta("property", "og:title"), `${path} og:title`).toBe(title);
+      expect(meta("name", "twitter:title"), `${path} twitter:title`).toBe(title);
+      expect(new URL(meta("property", "og:url")).pathname.replace(/\/$/, "") || "/", `${path} og:url`).toBe(path.replace(/\/$/, "") || "/");
+      expect(meta("property", "og:image"), `${path} og:image`).toContain("/opengraph-image");
+      expect(meta("name", "twitter:image"), `${path} twitter:image`).toContain("/opengraph-image");
       expect(titles.get(title), `${path} repeats the title of ${titles.get(title)}`).toBeUndefined();
       expect(descriptions.get(description), `${path} repeats the description of ${descriptions.get(description)}`).toBeUndefined();
       titles.set(title, path); descriptions.set(description, path);
     }
+  });
+
+  test("the old Vercel address sends pages to the real domain but leaves the API alone", async ({ request }) => {
+    const site = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+    const old = { host: "terraslice.vercel.app" };
+    const page = await request.get("/features?ref=old", { headers: old, maxRedirects: 0 });
+    expect(page.status()).toBe(308);
+    expect(page.headers()["location"]).toBe(`${site}/features?ref=old`);
+    const home = await request.get("/", { headers: old, maxRedirects: 0 });
+    expect(home.status()).toBe(308);
+    expect(home.headers()["location"]).toBe(`${site}/`);
+    const api = await request.get("/api/health", { headers: old, maxRedirects: 0 });
+    expect(api.status()).toBe(200);
+    // the real address is served as before
+    expect((await request.get("/features", { maxRedirects: 0 })).status()).toBe(200);
+  });
+
+  test("the studio has one page heading for screen readers and search engines", async ({ request }) => {
+    const html = await (await request.get("/studio")).text();
+    expect(html.match(/<h1[\s>]/g)?.length).toBe(1);
+    expect(html).toContain("TOPOLUMA studio: contours and 3D terrain for any site</h1>");
   });
 
   test("pages kept out of the index do not point their canonical at the home page", async ({ request }) => {
@@ -224,6 +252,21 @@ test.describe("marketing site", () => {
     await expect(page.getByText("not affiliated with or endorsed by TopoExport")).toBeVisible();
     const guide = await ld("/guides/choosing-contour-interval");
     expect(guide.find((j) => j["@type"] === "TechArticle").headline).toBe("Choosing a contour interval for a site plan");
+  });
+
+  test("real social profiles are linked from the home page, the footer and the Organization data", async ({ page }) => {
+    const profiles = ["https://www.instagram.com/topoluma/", "https://www.youtube.com/channel/UCEcXJuDyCj4d_jJ7YvO_iZg", "https://www.facebook.com/profile.php?id=61596647638540", "https://www.tiktok.com/@topoluma.com"];
+    await page.goto("/");
+    const section = page.getByTestId("social-section");
+    await expect(section.getByRole("heading", { name: "Follow TOPOLUMA" })).toBeVisible();
+    for (const url of profiles) {
+      const link = section.locator(`a[href="${url}"]`);
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(page.getByRole("contentinfo").locator(`a[href="${url}"]`)).toHaveCount(1);
+    }
+    const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((ss) => ss.flatMap((x) => { const j = JSON.parse(x.textContent || "{}"); return j["@graph"] ?? [j]; }));
+    expect(ld.find((x: { "@type": string }) => x["@type"] === "Organization").sameAs).toEqual(profiles);
   });
 
   test("security headers are set", async ({ request }) => {

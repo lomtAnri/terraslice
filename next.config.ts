@@ -20,6 +20,14 @@ const csp = [
   "form-action 'self'",
 ].join("; ");
 
+/**
+ * The old Vercel address (from before the rename) still serves the production deployment. Visitors
+ * and search engines that arrive there are sent to the same page on the real domain with a permanent
+ * redirect. API routes and build assets are left alone, so anything that still calls them keeps working.
+ */
+const LEGACY_HOSTS = ["terraslice.vercel.app"];
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // PGlite ships WebAssembly and data files that must be loaded from node_modules at runtime
@@ -32,6 +40,15 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async redirects() {
+    if (!/^https?:\/\//.test(siteUrl)) return [];
+    return LEGACY_HOSTS.filter((host) => new URL(siteUrl).host !== host).map((host) => ({
+      source: "/:path((?!api/|_next/).*)",
+      has: [{ type: "host" as const, value: host }],
+      destination: `${siteUrl}/:path`,
+      permanent: true,
+    }));
   },
   async headers() {
     return [

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Prose } from "@/components/site/prose";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Data sources and accuracy",
-  description: "Where TOPOLUMA gets its elevation and map data, how accurate it is, and the licences that apply to your exports.",
-  alternates: { canonical: "/data-sources" },
-};
+  description: "Where TOPOLUMA gets its elevation and map data (Copernicus GLO-30, national models, OpenStreetMap), how accurate it is, and the licences that apply to your exports.",
+  path: "/data-sources",
+});
 
 export default function DataSourcesPage() {
   return (

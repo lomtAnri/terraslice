@@ -4,8 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { ButtonLink } from "@/components/ui/button";
-import { SITE } from "@/lib/site";
 import { solutionBySlug, SOLUTIONS } from "@/lib/solutions";
+import { pageMetadata } from "@/lib/seo";
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -15,7 +15,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const s = solutionBySlug((await params).slug);
   if (!s) return {};
-  return { title: s.title, description: s.description, alternates: { canonical: `/solutions/${s.slug}` }, openGraph: { title: `${s.title} · ${SITE.name}`, description: s.description, url: `/solutions/${s.slug}` } };
+  return pageMetadata({ title: s.title, description: s.description, path: `/solutions/${s.slug}` });
 }
 
 export default async function SolutionPage({ params }: { params: Promise<{ slug: string }> }) {

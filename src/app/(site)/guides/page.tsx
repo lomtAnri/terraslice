@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { GUIDES } from "@/lib/guides";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Guides: contours, DEM, CAD and BIM terrain workflows",
   description: "Practical guides for architects, surveyors, engineers and GIS users: exporting contour lines to DXF, turning a DEM into CAD contours, terrain in Revit and ArchiCAD, and choosing a contour interval.",
-  alternates: { canonical: "/guides" },
-};
+  path: "/guides",
+});
 
 const date = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 

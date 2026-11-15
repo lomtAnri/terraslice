@@ -1,5 +1,7 @@
 # Directory listings (TopoExport / Cadmapper alternative searches)
 
+The full campaign (research, per-directory texts, 15 more directories, technical SEO, 30-day plan) is in `docs/SEO-DIRECTORY-CAMPAIGN-REPORT.md`.
+
 Searches for "topoexport alternative" are led by software directories, SaaSHub first
 (https://www.saashub.com/topoexport-alternatives). A listing there, marked as an alternative to
 TopoExport and Cadmapper, is the most direct way for TOPOLUMA to appear for those searches.
@@ -12,7 +14,7 @@ for fake ones.
 
 | Directory | Submit page | Mark as alternative to |
 |---|---|---|
-| SaaSHub | https://www.saashub.com ("Submit a product", after sign-in) | TopoExport, Cadmapper, Mapacad |
+| SaaSHub | https://www.saashub.com/services/submit (account; submit it yourself, as SaaSHub asks) | TopoExport, Cadmapper, Mapacad |
 | AlternativeTo | https://alternativeto.net (Add app, after sign-in) | Cadmapper, TopoExport (add TopoExport if it is not listed) |
 | Product Hunt | https://www.producthunt.com ("Submit", after sign-in) | (launch post; plan a weekday) |
 

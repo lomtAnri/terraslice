@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { LegalValue } from "@/components/site/legal-value";
 import { Prose } from "@/components/site/prose";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Contact", description: "How to reach the people behind TOPOLUMA: support, privacy requests and billing questions.", alternates: { canonical: "/contact" } };
+export const metadata: Metadata = pageMetadata({ title: "Contact", description: "How to reach the people behind TOPOLUMA: support, privacy requests and billing questions.", path: "/contact" });
 
 export default function ContactPage() {
   return (

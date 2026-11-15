@@ -4,8 +4,9 @@ import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { PLANS, type PlanId } from "@/lib/billing/plans";
 import { cn } from "@/lib/cn";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Pricing", description: "TOPOLUMA is free during the beta. These are the plans planned for launch: Free, Pro and Studio.", alternates: { canonical: "/pricing" } };
+export const metadata: Metadata = pageMetadata({ title: "Pricing: free during the beta", description: "TOPOLUMA is free during the beta, with every feature included. These are the plans planned for launch: Free, Pro and Studio.", path: "/pricing" });
 
 const ORDER: PlanId[] = ["free", "pro", "studio"];
 

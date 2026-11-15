@@ -52,8 +52,9 @@ export function SocialSection({ profiles = activeSocialProfiles() }: { profiles?
           <p className="mt-4 text-muted">Release notes, workflow tips and site studies made with the studio.</p>
         </div>
         <ul className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2">
-          {profiles.map((p) => (
-            <li key={p.id} className="bg-surface">
+          {profiles.map((p, i) => (
+            // an odd last item spans both columns, so the grid has no empty cell
+            <li key={p.id} className={cn("bg-surface", profiles.length % 2 === 1 && i === profiles.length - 1 && "sm:col-span-2")}>
               <a href={p.url} {...external} aria-label={label(p)} data-social={p.id} className="group flex h-full items-center gap-4 p-5 transition-colors hover:bg-surface-2/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
                 <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-bg text-fg transition-colors group-hover:border-accent/40 group-hover:text-accent">
                   <SocialIcon id={p.id} className="size-[18px]" />

@@ -3,12 +3,13 @@ import Link from "next/link";
 import { Prose } from "@/components/site/prose";
 import { MAX_AREA_KM2, MAX_SIDE_M, MIN_SIDE_M } from "@/lib/settings";
 import { MAX_STAND_TREES } from "@/lib/geo/scene";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "User guide",
+export const metadata: Metadata = pageMetadata({
+  title: "User guide: from picking a site to CAD files",
   description: "How to pick an area, tune contours and layers, cut site sections, and import TOPOLUMA exports into AutoCAD, ArchiCAD, Revit, SketchUp, Rhino and Blender.",
-  alternates: { canonical: "/help" },
-};
+  path: "/help",
+});
 
 export default function HelpPage() {
   return (

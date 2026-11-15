@@ -7,14 +7,16 @@ import { ButtonLink } from "@/components/ui/button";
 import { PLANS, type PlanId } from "@/lib/billing/plans";
 import { cn } from "@/lib/cn";
 import { EXPORT_FORMATS, FORMAT_INFO, MAX_AREA_KM2 } from "@/lib/settings";
-import { ldJson, organizationLd, websiteLd } from "@/lib/seo";
+import { ldJson, organizationLd, pageMetadata, websiteLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 
 // the home title names what people search for; the brand line stays in Open Graph and the hero
-export const metadata: Metadata = {
-  title: { absolute: "TOPOLUMA — Contour lines, 3D terrain and site analysis for any site" },
-  alternates: { canonical: "/" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "TOPOLUMA — Contour lines, 3D terrain and site analysis for any site",
+  description: "Draw an area anywhere on Earth and get contours, 3D terrain, buildings, sections and site analysis, ready for CAD, BIM and 3D printing. Free during the beta.",
+  path: "/",
+  absoluteTitle: true,
+});
 
 const FACTS = [
   ["Worldwide", "coverage, no country list"],
@@ -152,7 +154,7 @@ export default function Home() {
             {STEPS.map(({ icon: Icon, title, body }, i) => (
               <li key={title} className="relative">
                 <span className="relative inline-flex size-9 items-center justify-center rounded-lg border border-[#353b3d] bg-[#1c2022] text-[#ecebe6]"><Icon className="size-[18px]" strokeWidth={1.75} /></span>
-                <p className="mt-5 font-mono text-[11px] tracking-[0.12em] text-[#6e7472]">STEP 0{i + 1}</p>
+                <p className="mt-5 font-mono text-[11px] tracking-[0.12em] text-[#8a908e]">STEP 0{i + 1}</p>
                 <h3 className="mt-1 font-semibold">{title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#a3a8a6]">{body}</p>
               </li>
@@ -179,7 +181,7 @@ export default function Home() {
         <figure className="rounded-2xl border border-border bg-surface p-5 shadow-soft">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm font-semibold">Section A–A′</span>
-            <span className="font-mono text-[11px] text-subtle">1:2000 · 2× vertical</span>
+            <span className="font-mono text-[11px] text-muted">1:2000 · 2× vertical</span>
           </div>
           <svg viewBox="0 0 600 240" className="w-full" role="img" aria-label="Example site section with terrain, buildings and trees">
             <g stroke="var(--border)" strokeWidth="1">{[40, 90, 140, 190].map((y) => <line key={y} x1="40" x2="590" y1={y} y2={y} />)}</g>
@@ -206,7 +208,7 @@ export default function Home() {
               <h2 className="mt-3 text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">The file your software expects.</h2>
               <p className="mt-4 text-muted">Layers follow CAD conventions, units are metres, and every download includes a README with the coordinate system and data sources.</p>
             </div>
-            <p className="font-mono text-xs text-subtle">metres · UTM or local · ODbL attribution included</p>
+            <p className="font-mono text-xs text-muted">metres · UTM or local · ODbL attribution included</p>
           </div>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
             {EXPORT_FORMATS.map((f) => (

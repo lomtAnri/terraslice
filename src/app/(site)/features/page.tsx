@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { SOLUTIONS } from "@/lib/solutions";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Features",
-  description: "Everything TOPOLUMA does: terrain and contours, OpenStreetMap context, sections, sun and wind, site analysis, parcel rules, a CAD-style site plan editor and exports to DXF, PDF, SVG, IFC, OBJ and STL.",
-  alternates: { canonical: "/features" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Features: contours, 3D terrain, site analysis and CAD export",
+  description: "Everything TOPOLUMA does: terrain and contours, OpenStreetMap context, sections, sun and wind, site analysis, a CAD-style site plan editor and exports to DXF, PDF, SVG, IFC, OBJ and STL.",
+  path: "/features",
+});
 
 const GROUPS: { id: string; title: string; intro: string; items: [string, string][] }[] = [
   {

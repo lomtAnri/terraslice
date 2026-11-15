@@ -24,11 +24,11 @@ export interface SocialProfile {
 
 export const SOCIAL_PROFILES: readonly SocialProfile[] = [
   { id: "linkedin", label: "LinkedIn", url: "", hosts: ["linkedin.com"], blurb: "Product news for practices and teams" },
-  { id: "instagram", label: "Instagram", url: "", hosts: ["instagram.com"], blurb: "Contours, terrain and site studies" },
-  { id: "youtube", label: "YouTube", url: "", hosts: ["youtube.com"], blurb: "Tutorials and workflow walkthroughs" },
+  { id: "instagram", label: "Instagram", url: "https://www.instagram.com/topoluma/", hosts: ["instagram.com"], blurb: "Contours, terrain and site studies" },
+  { id: "youtube", label: "YouTube", url: "https://www.youtube.com/channel/UCEcXJuDyCj4d_jJ7YvO_iZg", hosts: ["youtube.com"], blurb: "Tutorials and workflow walkthroughs" },
   { id: "x", label: "X", url: "", hosts: ["x.com", "twitter.com"], blurb: "Releases and short updates" },
-  { id: "facebook", label: "Facebook", url: "", hosts: ["facebook.com"], blurb: "Announcements and community" },
-  { id: "tiktok", label: "TikTok", url: "", hosts: ["tiktok.com"], blurb: "Quick terrain-to-CAD clips" },
+  { id: "facebook", label: "Facebook", url: "https://www.facebook.com/profile.php?id=61596647638540", hosts: ["facebook.com"], blurb: "Announcements and community" },
+  { id: "tiktok", label: "TikTok", url: "https://www.tiktok.com/@topoluma.com", hosts: ["tiktok.com"], blurb: "Quick terrain-to-CAD clips" },
   { id: "pinterest", label: "Pinterest", url: "", hosts: ["pinterest.com"], blurb: "Site plans and diagram references" },
 ];
 

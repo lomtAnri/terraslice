@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Prose } from "@/components/site/prose";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Cookies", description: "The one cookie TOPOLUMA uses, and what is kept in your browser.", alternates: { canonical: "/cookies" } };
+export const metadata: Metadata = pageMetadata({ title: "Cookies", description: "The one cookie TOPOLUMA uses, and what is kept in your browser.", path: "/cookies" });
 
 export default function CookiesPage() {
   return (

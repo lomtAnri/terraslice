@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Prose } from "@/components/site/prose";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Privacy", description: "What TOPOLUMA stores about you and why: account details, projects and files, security records, email links and the outside services involved, and how to delete it all.", alternates: { canonical: "/privacy" } };
+export const metadata: Metadata = pageMetadata({ title: "Privacy", description: "What TOPOLUMA stores about you and why: account details, projects and files, security records, email links and the outside services involved, and how to delete it all.", path: "/privacy" });
 
 export default function PrivacyPage() {
   return (
