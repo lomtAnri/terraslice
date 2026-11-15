@@ -21,7 +21,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function SolutionPage({ params }: { params: Promise<{ slug: string }> }) {
   const s = solutionBySlug((await params).slug);
   if (!s) notFound();
-  const others = SOLUTIONS.filter((x) => x.slug !== s.slug).slice(0, 4);
+  // the closest pages first (hand-picked), then others to make up four links
+  const picked = (s.related ?? []).map((slug) => solutionBySlug(slug)).filter((x): x is NonNullable<typeof x> => !!x && x.slug !== s.slug);
+  const others = [...picked, ...SOLUTIONS.filter((x) => x.slug !== s.slug && !picked.includes(x))].slice(0, 4);
   // HowTo no longer earns rich results in Google, but it still describes the steps on the page accurately
   const jsonLd = {
     "@context": "https://schema.org",
@@ -61,8 +63,8 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
 
       <h2 className="mt-14 text-xl font-semibold tracking-tight">Related</h2>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-        {others.map((o) => <li key={o.slug}><Link href={`/solutions/${o.slug}`} className="text-sm font-medium text-accent hover:underline">{o.title}</Link></li>)}
-        <li><Link href="/guides" className="text-sm font-medium text-accent hover:underline">Guides: contours, DEM, CAD and BIM workflows</Link></li>
+        {others.map((o) => <li key={o.slug}><Link href={`/solutions/${o.slug}`} className="inline-flex min-h-8 items-center text-sm font-medium text-accent hover:underline">{o.title}</Link></li>)}
+        <li><Link href="/guides" className="inline-flex min-h-8 items-center text-sm font-medium text-accent hover:underline">Guides: contours, DEM, CAD and BIM workflows</Link></li>
       </ul>
     </article>
   );

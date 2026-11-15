@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, Box, Check, Crosshair, Globe2, Layers3, Mouse
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HeroArt } from "@/components/site/hero-art";
+import { SocialSection } from "@/components/site/social-links";
 import { ButtonLink } from "@/components/ui/button";
 import { PLANS, type PlanId } from "@/lib/billing/plans";
 import { cn } from "@/lib/cn";
@@ -9,7 +10,11 @@ import { EXPORT_FORMATS, FORMAT_INFO, MAX_AREA_KM2 } from "@/lib/settings";
 import { ldJson, organizationLd, websiteLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+// the home title names what people search for; the brand line stays in Open Graph and the hero
+export const metadata: Metadata = {
+  title: { absolute: "TOPOLUMA — Contour lines, 3D terrain and site analysis for any site" },
+  alternates: { canonical: "/" },
+};
 
 const FACTS = [
   ["Worldwide", "coverage, no country list"],
@@ -109,7 +114,7 @@ export default function Home() {
       </section>
 
       <section aria-label="Compatible software" className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 py-6 text-[13px] text-subtle sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 py-6 text-[13px] text-muted sm:px-6 lg:px-8">
           <span className="eyebrow">Opens in</span>
           {SOFTWARE.map((s) => <span key={s} className="font-medium">{s}</span>)}
         </div>
@@ -266,6 +271,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* social profiles (shown only once real profile URLs are set in src/lib/social.ts) */}
+      <SocialSection />
 
       {/* cta */}
       <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">

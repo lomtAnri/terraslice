@@ -62,3 +62,35 @@ two related pages, Article/TechArticle structured data with real dates, breadcru
 Marketing pages are static (prerendered) and ship no map code; fonts are self-hosted with `next/font`.
 Field data appears in Search Console once there is enough traffic; check it there rather than relying on
 lab scores alone.
+
+## Google Search Console (set up 15 November 2026)
+
+- **Property:** Domain property `topoluma.com`, verified through the DNS TXT record at Spaceship
+  (`@` TXT `google-site-verification=…`). Keep that record: removing it ends the verification.
+- **Sitemap:** `https://topoluma.com/sitemap.xml` was submitted and read with status "Success", 28 URLs
+  discovered. It now lists 31 URLs, including the three new solution pages once they are deployed.
+- **Indexing requested and confirmed indexed** (URL Inspection: "URL is on Google · Page is indexed"):
+  `/`, `/features`, `/solutions/topographic-map-generator`, `/solutions/terrain-analysis-software`,
+  `/solutions/architectural-site-analysis-software`, `/compare/topoluma-vs-topoexport`,
+  `/solutions/3d-terrain-model-export`, `/solutions/dxf-site-plan-export`.
+- **Still to request** (the daily request quota was used up): `/guides/export-contour-lines-to-dxf`, and after
+  the next deploy `/solutions/contour-line-generator`, `/solutions/3d-terrain-generator` and
+  `/solutions/cad-terrain-export`.
+
+## Target searches → pages
+
+| Search | Page |
+|---|---|
+| topographic map generator | `/solutions/topographic-map-generator` |
+| contour line generator, contours to DXF | `/solutions/contour-line-generator`, `/guides/export-contour-lines-to-dxf` |
+| 3D terrain generator | `/solutions/3d-terrain-generator` (3D view, mesh, STL/OBJ/IFC) |
+| 3D terrain model export, terrain STL | `/solutions/3d-terrain-model-export` |
+| terrain analysis software | `/solutions/terrain-analysis-software` |
+| CAD terrain export, terrain into Revit/ArchiCAD/Civil 3D | `/solutions/cad-terrain-export`, `/guides/terrain-ifc-revit-archicad` |
+| site analysis software (architecture) | `/solutions/architectural-site-analysis-software` |
+| TopoExport alternative | `/compare/topoluma-vs-topoexport` |
+
+Each solution page has hand-picked related links, and the footer links the six main ones. Competitors seen in
+results for these searches: Equator (US LiDAR contours), TopoExport, Cadmapper, TouchTerrain and Terrain2STL
+(3D printing), OpenTopography (contour tool). Write about what TOPOLUMA does differently (worldwide, in the
+browser, analysis plus CAD/BIM formats) without claims that cannot be checked.

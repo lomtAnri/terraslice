@@ -1,3 +1,4 @@
+import { activeSocialProfiles } from "./social";
 import { SITE } from "./site";
 
 /** Absolute URL on the public site (structured data needs absolute addresses). */
@@ -12,6 +13,8 @@ export const organizationLd = () => ({
   name: SITE.name,
   url: abs("/"),
   logo: abs("/icon.svg"),
+  // only real, configured profiles (src/lib/social.ts); omitted while there are none
+  ...(activeSocialProfiles().length ? { sameAs: activeSocialProfiles().map((p) => p.url) } : {}),
 });
 
 export const websiteLd = () => ({

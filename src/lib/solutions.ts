@@ -15,6 +15,8 @@ export interface Solution {
   limits: string;
   /** where in the guide the details are */
   guide: string;
+  /** closest other pages (slugs), linked under "Related"; falls back to the first others */
+  related?: string[];
 }
 
 export const SOLUTIONS: Solution[] = [
@@ -32,6 +34,7 @@ export const SOLUTIONS: Solution[] = [
     steps: ["Search the site and draw the area.", "Generate the preview.", "Open Analysis, choose a circle or square around the site and its size.", "Pick the diagrams and download the sheet."],
     limits: "Building heights, uses and ages come from OpenStreetMap and are only as complete as the map; each diagram states how many buildings have the value mapped. Noise is a model from road classes, not a measurement.",
     guide: "/help#analysis",
+    related: ["sun-path-analysis-tool", "architectural-shadow-analysis", "terrain-analysis-software", "gis-site-analysis-tool"],
   },
   {
     slug: "gis-site-analysis-tool",
@@ -47,6 +50,7 @@ export const SOLUTIONS: Solution[] = [
     steps: ["Draw the area or import a file and set the area around it.", "Choose the layers and generate.", "Check the coordinate system of each imported file in Layers.", "Export the formats you need."],
     limits: "TOPOLUMA is not a full GIS: there is no attribute table editing, raster analysis or custom projections for output beyond local metres and UTM.",
     guide: "/help#layers",
+    related: ["architectural-site-analysis-software", "terrain-analysis-software", "dxf-site-plan-export", "contour-line-generator"],
   },
   {
     slug: "terrain-analysis-software",
@@ -60,7 +64,8 @@ export const SOLUTIONS: Solution[] = [
       ["Sections", "Ground profiles with vertical exaggeration, buildings cut on the line and trees behind."],
     ],
     steps: ["Draw the area.", "Set the contour interval and generate.", "Draw the parcel in the Parcel tab for its height difference and slope.", "Cut sections where the ground matters."],
-    limits: "The elevation data is about 30 m in most of the world (SRTM and similar), finer where national data exists. It shows the shape of the land, not retaining walls or small earthworks, and it is not a substitute for a survey.",
+    limits: "The elevation data is about 30 m in most of the world (Copernicus GLO-30), finer where an open national model exists. It shows the shape of the land, not retaining walls or small earthworks, and it is not a substitute for a survey.",
+    related: ["contour-line-generator", "3d-terrain-generator", "topographic-map-generator", "cad-terrain-export"],
     guide: "/data-sources",
   },
   {
@@ -77,6 +82,39 @@ export const SOLUTIONS: Solution[] = [
     steps: ["Search the place and draw the area (up to 150 km²).", "Choose the layers and contour interval.", "In Export, choose the paper and scale; the panel says whether it fits.", "Download PDF, SVG or DXF."],
     limits: "Map content comes from OpenStreetMap and global elevation models; check it against official maps where accuracy matters.",
     guide: "/help#export",
+    related: ["contour-line-generator", "dxf-site-plan-export", "3d-terrain-generator", "terrain-analysis-software"],
+  },
+  {
+    slug: "contour-line-generator",
+    title: "Contour line generator",
+    description: "Generate contour lines for any area on Earth from global and national elevation models, with index lines and labels, and download them as DXF at their elevations, PDF, SVG or GeoJSON.",
+    intro: "Draw an area and TOPOLUMA traces contour lines from the terrain model in your browser. Choose the interval, index lines, smoothing and labels, check the result on the map or in 3D, then take the lines into CAD or GIS.",
+    points: [
+      ["Your interval", "From 0.25 m to 100 m, with an interval suggested from the relief of the area. Index lines every 2nd, 4th, 5th or 10th line."],
+      ["Readable lines", "Smoothing in steps from off to strong, and elevation labels along the index lines."],
+      ["At their height in CAD", "In DXF each contour is a polyline at its elevation on CONTOUR_MINOR or CONTOUR_INDEX, labels on CONTOUR_LABELS, so Civil 3D or Revit can build a surface from them."],
+      ["Paper and GIS", "True-scale PDF and SVG with a title block, north arrow and scale bar, or GeoJSON in WGS 84 with the elevation on every line."],
+    ],
+    steps: ["Search the place and draw the area (up to 150 km²).", "In Layers, set the interval, index lines, smoothing and labels.", "Generate the preview and check the lines on the map or in 3D.", "In Export, choose DXF, PDF, SVG or GeoJSON and the coordinates, and download."],
+    limits: "Contours are traced from the elevation model: about 30 m (Copernicus GLO-30) in most of the world, finer where an open national model exists. A fine interval over a coarse model looks precise but is interpolated, so it will not show terraces, retaining walls or small earthworks. It is a design base, not a survey.",
+    guide: "/guides/export-contour-lines-to-dxf",
+    related: ["topographic-map-generator", "dxf-site-plan-export", "terrain-analysis-software", "cad-terrain-export"],
+  },
+  {
+    slug: "3d-terrain-generator",
+    title: "3D terrain generator",
+    description: "Turn any place on Earth into 3D terrain from real elevation data: explore it in the browser with buildings or imagery, then export OBJ, STL for 3D printing, DXF 3D or IFC.",
+    intro: "TOPOLUMA builds 3D terrain from global and national elevation models. Look at the site in 3D in the browser, set the mesh and the vertical exaggeration, and download a model for CAD, BIM, rendering or a 3D printer.",
+    points: [
+      ["3D in the browser", "The terrain in 3D with OpenStreetMap buildings, roads and water, or with satellite imagery draped over it, at true scale by default."],
+      ["A mesh you control", "Mesh resolution from 2 m to 50 m and vertical exaggeration from 1× to 5× for the exported terrain."],
+      ["Ready to print", "A watertight STL with a solid base of the thickness you set, scaled to the print width you choose."],
+      ["Ready for CAD and BIM", "OBJ with named objects (Z-up or Y-up), DXF 3D faces, and IFC 4 with triangulated terrain and a map conversion to UTM."],
+    ],
+    steps: ["Search the place and draw the area.", "Turn on 3D view to read the terrain, and keep the 3D terrain surface on in Layers.", "Set the mesh resolution, the exaggeration and, for STL, the base thickness and print width.", "Export OBJ, STL, DXF 3D or IFC."],
+    limits: "The model follows the elevation data, so it is smoothed at the resolution of the source (about 30 m in most places). A 2 m mesh over 30 m data gives a smoother surface, not more detail. Buildings are extruded footprints with mapped or default heights.",
+    guide: "/help#export",
+    related: ["3d-terrain-model-export", "terrain-analysis-software", "contour-line-generator", "cad-terrain-export"],
   },
   {
     slug: "cad-site-plan-generator",
@@ -138,6 +176,23 @@ export const SOLUTIONS: Solution[] = [
     steps: ["Draw the area and generate.", "In Export, choose DXF 2D (and 3D if needed) and the coordinates.", "Download; several formats come as one ZIP with a README.", "In CAD, insert in metres, origin to origin."],
     limits: "DXF R12 is used for compatibility; there are no hatches or dimension entities, and text uses the standard font of your CAD program.",
     guide: "/help#cad",
+    related: ["cad-terrain-export", "contour-line-generator", "cad-site-plan-generator", "3d-terrain-model-export"],
+  },
+  {
+    slug: "cad-terrain-export",
+    title: "CAD terrain export",
+    description: "Get the terrain of a site into AutoCAD, Civil 3D, Revit, ArchiCAD, Rhino or SketchUp: contours at their elevations, a 3D terrain mesh or an IFC site, in local metres or UTM.",
+    intro: "Each CAD and BIM program prefers terrain in a different form. TOPOLUMA exports the same site as contour lines at their heights, as a triangulated surface or as an IFC site, so you can use whichever your software builds on best.",
+    points: [
+      ["AutoCAD and Civil 3D", "DXF 2D with contours as polylines at their elevation to build a surface, or DXF 3D faces for the terrain mesh."],
+      ["Revit and ArchiCAD", "IFC 4 with the terrain, buildings and a map conversion to UTM, or DXF contours to build a toposurface or mesh."],
+      ["Rhino, SketchUp and Blender", "OBJ in metres with terrain, buildings and trees as separate objects, Z-up or Y-up."],
+      ["Coordinates that line up", "Local metres from the south-west corner or the centre, or UTM (WGS 84), written down in the README in every download."],
+    ],
+    steps: ["Draw the area and generate the preview.", "In Export, pick the format for your program and the coordinates.", "Download; several formats come as one ZIP with a README.", "In your program, insert in metres: origin to origin for local coordinates, or at the UTM position."],
+    limits: "DXF is written as R12 for compatibility, without hatches or dimension objects. Terrain detail follows the elevation source (about 30 m in most places). Read the workflow for your program in the guide before relying on the terrain for design levels.",
+    guide: "/guides/terrain-ifc-revit-archicad",
+    related: ["dxf-site-plan-export", "3d-terrain-model-export", "contour-line-generator", "3d-terrain-generator"],
   },
   {
     slug: "3d-terrain-model-export",
@@ -153,6 +208,7 @@ export const SOLUTIONS: Solution[] = [
     steps: ["Draw the area and generate.", "In Export, choose OBJ, STL, IFC or DXF 3D.", "For STL, set the print width.", "Download and open in your 3D software or slicer."],
     limits: "The terrain follows global elevation data (about 30 m in most places), so small features of the ground are smoothed; buildings are extruded footprints with mapped or default heights.",
     guide: "/help#export",
+    related: ["3d-terrain-generator", "cad-terrain-export", "terrain-analysis-software", "dxf-site-plan-export"],
   },
 ];
 

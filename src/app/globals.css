@@ -140,7 +140,8 @@ body {
   line-height: 1rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--subtle);
+  /* --muted, not --subtle: small text needs 4.5:1 contrast (WCAG AA) on both themes */
+  color: var(--muted);
 }
 
 /* Fine survey grid for hero and empty-state backgrounds. */

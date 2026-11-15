@@ -145,6 +145,16 @@ test.describe("marketing site", () => {
     expect(og.headers()["content-type"]).toContain("image/png");
     const icon = await request.get("/icon.svg");
     expect(icon.ok()).toBeTruthy();
+    // Google shows the favicon in results: it needs a square icon at a multiple of 48 px, linked from the home page.
+    const favicon = await request.get("/favicon.ico");
+    expect(favicon.ok()).toBeTruthy();
+    expect(favicon.headers()["content-type"]).toContain("image/x-icon");
+    const png = await request.get("/icon1.png");
+    expect(png.ok()).toBeTruthy();
+    expect(png.headers()["content-type"]).toContain("image/png");
+    const home = await (await request.get("/")).text();
+    expect(home).toMatch(/<link rel="icon" href="\/favicon\.ico[^"]*" sizes="48x48"/);
+    expect(home).toMatch(/<link rel="icon" href="\/icon1\.png[^"]*" sizes="192x192"/);
     const health = await request.get("/api/health");
     expect(health.ok()).toBeTruthy();
   });
@@ -154,6 +164,7 @@ test.describe("marketing site", () => {
     const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
     expect(paths).toContain("/compare/topoluma-vs-topoexport");
     expect(paths).toContain("/guides/dem-to-dxf-contours");
+    for (const slug of ["contour-line-generator", "3d-terrain-generator", "cad-terrain-export"]) expect(paths).toContain(`/solutions/${slug}`);
     expect(paths).not.toContain("/login");
     expect(xml).toMatch(/<lastmod>2026-11-14/);
     const titles = new Map<string, string>(), descriptions = new Map<string, string>();
@@ -170,6 +181,25 @@ test.describe("marketing site", () => {
       expect(descriptions.get(description), `${path} repeats the description of ${descriptions.get(description)}`).toBeUndefined();
       titles.set(title, path); descriptions.set(description, path);
     }
+  });
+
+  test("pages kept out of the index do not point their canonical at the home page", async ({ request }) => {
+    for (const path of ["/verify-email", "/reset-password", "/confirm-email"]) {
+      const html = await (await request.get(path)).text();
+      expect(html, `${path} is noindex`).toMatch(/<meta name="robots" content="[^"]*noindex/);
+      expect(html, `${path} canonical`).not.toMatch(/<link rel="canonical"/);
+    }
+    const home = await (await request.get("/")).text();
+    expect(/<title>([^<]*)<\/title>/.exec(home)?.[1]).toContain("3D terrain");
+  });
+
+  test("solution pages link to their closest topics and the footer links the main ones", async ({ page }) => {
+    await page.goto("/solutions/contour-line-generator");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Contour line generator");
+    const related = page.locator("article ul").last();
+    await expect(related.getByRole("link", { name: "Topographic map generator" })).toBeVisible();
+    await expect(related.getByRole("link", { name: "DXF site plan export" })).toBeVisible();
+    await expect(page.locator("footer").getByRole("link", { name: "3D terrain generator" })).toHaveAttribute("href", "/solutions/3d-terrain-generator");
   });
 
   test("structured data: site graph, breadcrumbs and articles", async ({ page }) => {

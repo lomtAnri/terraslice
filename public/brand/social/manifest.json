@@ -1,0 +1,500 @@
+{
+  "generator": "scripts/brand/social-assets.ts",
+  "files": [
+    {
+      "file": "logos/topoluma-mark.png",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "file": "logos/topoluma-mark-inverse.png",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "file": "logos/topoluma-logo-horizontal.png",
+      "w": 1185,
+      "h": 280
+    },
+    {
+      "file": "logos/topoluma-logo-horizontal-inverse.png",
+      "w": 1185,
+      "h": 280
+    },
+    {
+      "file": "logos/topoluma-logo-on-dark.png",
+      "w": 2000,
+      "h": 1000
+    },
+    {
+      "file": "logos/topoluma-logo-on-light.png",
+      "w": 2000,
+      "h": 1000
+    },
+    {
+      "file": "logos/topoluma-icon-square.png",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "file": "logos/topoluma-icon-square-dark.png",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "file": "logos/favicon/favicon-16.png",
+      "w": 16,
+      "h": 16
+    },
+    {
+      "file": "logos/favicon/favicon-32.png",
+      "w": 32,
+      "h": 32
+    },
+    {
+      "file": "logos/favicon/favicon-48.png",
+      "w": 48,
+      "h": 48
+    },
+    {
+      "file": "logos/favicon/favicon-180.png",
+      "w": 180,
+      "h": 180
+    },
+    {
+      "file": "logos/favicon/favicon-192.png",
+      "w": 192,
+      "h": 192
+    },
+    {
+      "file": "logos/favicon/favicon-512.png",
+      "w": 512,
+      "h": 512
+    },
+    {
+      "file": "profile-images/profile-master-dark.png",
+      "w": 1080,
+      "h": 1080
+    },
+    {
+      "file": "profile-images/dark/instagram-profile-1080.png",
+      "w": 1080,
+      "h": 1080
+    },
+    {
+      "file": "profile-images/dark/facebook-profile-720.png",
+      "w": 720,
+      "h": 720
+    },
+    {
+      "file": "profile-images/dark/linkedin-logo-400.png",
+      "w": 400,
+      "h": 400
+    },
+    {
+      "file": "profile-images/dark/youtube-profile-800.png",
+      "w": 800,
+      "h": 800
+    },
+    {
+      "file": "profile-images/dark/x-profile-400.png",
+      "w": 400,
+      "h": 400
+    },
+    {
+      "file": "profile-images/dark/tiktok-profile-720.png",
+      "w": 720,
+      "h": 720
+    },
+    {
+      "file": "profile-images/dark/pinterest-profile-600.png",
+      "w": 600,
+      "h": 600
+    },
+    {
+      "file": "profile-images/profile-master-light.png",
+      "w": 1080,
+      "h": 1080
+    },
+    {
+      "file": "profile-images/light/instagram-profile-1080.png",
+      "w": 1080,
+      "h": 1080
+    },
+    {
+      "file": "profile-images/light/facebook-profile-720.png",
+      "w": 720,
+      "h": 720
+    },
+    {
+      "file": "profile-images/light/linkedin-logo-400.png",
+      "w": 400,
+      "h": 400
+    },
+    {
+      "file": "profile-images/light/youtube-profile-800.png",
+      "w": 800,
+      "h": 800
+    },
+    {
+      "file": "profile-images/light/x-profile-400.png",
+      "w": 400,
+      "h": 400
+    },
+    {
+      "file": "profile-images/light/tiktok-profile-720.png",
+      "w": 720,
+      "h": 720
+    },
+    {
+      "file": "profile-images/light/pinterest-profile-600.png",
+      "w": 600,
+      "h": 600
+    },
+    {
+      "file": "banners/facebook-cover-1640x624.png",
+      "w": 1640,
+      "h": 624
+    },
+    {
+      "file": "banners/linkedin-cover-1128x191.png",
+      "w": 1128,
+      "h": 191
+    },
+    {
+      "file": "banners/linkedin-cover-1128x191@2x.png",
+      "w": 2256,
+      "h": 382
+    },
+    {
+      "file": "banners/x-header-1500x500.png",
+      "w": 1500,
+      "h": 500
+    },
+    {
+      "file": "banners/youtube-banner-2560x1440.png",
+      "w": 2560,
+      "h": 1440
+    },
+    {
+      "file": "banners/pinterest-cover-1600x900.png",
+      "w": 1600,
+      "h": 900
+    },
+    {
+      "file": "post-templates/template-portrait-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/template-square-1080x1080.png",
+      "w": 1080,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/template-square-light-1080x1080.png",
+      "w": 1080,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/linkedin-post-template-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/linkedin-post-template-1200x1200.png",
+      "w": 1200,
+      "h": 1200
+    },
+    {
+      "file": "post-templates/posts/portrait/post-01-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-01-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-01-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-02-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-02-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-02-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-03-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-03-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-03-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-04-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-04-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-04-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-05-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-05-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-05-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-06-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-06-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-06-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-07-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-07-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-07-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-08-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-08-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-08-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-09-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-09-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-09-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-10-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-10-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-10-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-11-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-11-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-11-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-12-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-12-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-12-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-13-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-13-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-13-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-14-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-14-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-14-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/posts/portrait/post-15-1080x1350.png",
+      "w": 1080,
+      "h": 1350
+    },
+    {
+      "file": "post-templates/posts/landscape/post-15-1200x627.png",
+      "w": 1200,
+      "h": 627
+    },
+    {
+      "file": "post-templates/posts/pinterest/pin-15-1000x1500.png",
+      "w": 1000,
+      "h": 1500
+    },
+    {
+      "file": "post-templates/promo/promo-contours-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/promo/promo-3d-terrain-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/promo/promo-sections-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/promo/promo-site-analysis-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/promo/promo-imagery-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/promo/promo-cad-export-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "post-templates/promo/promo-overview-1920x1080.png",
+      "w": 1920,
+      "h": 1080
+    },
+    {
+      "file": "stories/story-announcement-1080x1920.png",
+      "w": 1080,
+      "h": 1920
+    },
+    {
+      "file": "stories/story-feature-1080x1920.png",
+      "w": 1080,
+      "h": 1920
+    },
+    {
+      "file": "stories/story-cta-1080x1920.png",
+      "w": 1080,
+      "h": 1920
+    },
+    {
+      "file": "thumbnails/youtube-thumbnail-template-1280x720.png",
+      "w": 1280,
+      "h": 720
+    },
+    {
+      "file": "thumbnails/youtube-thumbnail-site-to-cad-1280x720.png",
+      "w": 1280,
+      "h": 720
+    },
+    {
+      "file": "thumbnails/youtube-thumbnail-sections-1280x720.png",
+      "w": 1280,
+      "h": 720
+    }
+  ]
+}
