@@ -8,6 +8,8 @@ import { MAX_AREA_KM2 } from "../settings";
 
 export const CHECKED = "2026-11-14";
 export const CHECKED_LABEL = "14 November 2026";
+/** When this page's own text last changed (the TopoExport facts keep their CHECKED date). */
+export const UPDATED = "2026-11-15";
 
 export const SOURCES = [
   { label: "TopoExport home page", url: "https://topoexport.com/" },
@@ -95,4 +97,31 @@ export const TOPOLUMA_STRENGTHS = [
   "Site analysis in the same tool: sun and shadow studies, insolation, wind roses, slope and aspect and the diagrams of an analysis board.",
   "A site plan editor with CAD-style precision and presentation sheets from A4 to A0.",
   "Your own survey or CAD files imported into the project with their coordinate system.",
+];
+
+/**
+ * Questions people ask when they look for a TopoExport alternative. Every answer restates facts from
+ * ROWS above (same sources, same date); nothing new is claimed here.
+ */
+export const FAQ: { q: string; a: string }[] = [
+  {
+    q: "Is there a free alternative to TopoExport?",
+    a: `Yes. TOPOLUMA is free during its beta with every feature included: areas up to ${MAX_AREA_KM2} km² per export, no daily export count, and DXF, PDF, SVG, STL, OBJ, IFC and GeoJSON files. Exporting works without an account. TopoExport's free BASIC plan, as published on its plans page, allows 1 km² and 2 exports per day.`,
+  },
+  {
+    q: "What is the difference between TopoExport and TOPOLUMA?",
+    a: "Both turn a place on the map into CAD, BIM and 3D files. TopoExport has finer terrain and cadastral parcels in its listed countries, LoD2 roofs in Germany and Switzerland, Revit files and an API. TOPOLUMA adds site analysis (sun and shadows, insolation, wind, slope and aspect), a site plan editor, presentation sheets and the import of your own survey or CAD files.",
+  },
+  {
+    q: "Does TOPOLUMA export the same file formats as TopoExport?",
+    a: "TOPOLUMA exports DXF (2D and 3D), PDF, SVG, STL, OBJ, IFC 4 and GeoJSON, plus sections and analysis sheets. TopoExport lists DXF, PDF, SVG, OBJ and STL on every plan, and IFC and Revit (RVT) on PRO+. TOPOLUMA does not export RVT; Revit opens its DXF and IFC files.",
+  },
+  {
+    q: "Which one has more accurate contour lines?",
+    a: "It depends on the country. TopoExport lists a 0.5 m terrain model and 0.1 m contours on its paid plans in its listed countries. TOPOLUMA uses Copernicus GLO-30 (about 30 m) everywhere and national models down to about 1 m where they are open, with an interval you choose from 0.25 m to 100 m. Neither replaces a site survey.",
+  },
+  {
+    q: "Is TOPOLUMA affiliated with TopoExport?",
+    a: "No. TOPOLUMA is an independent product. TopoExport is a trademark of its owner, and its details on this page come from its own website.",
+  },
 ];

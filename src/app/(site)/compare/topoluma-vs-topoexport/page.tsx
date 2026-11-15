@@ -3,23 +3,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { ButtonLink } from "@/components/ui/button";
-import { CHECKED, CHECKED_LABEL, ROWS, SOURCES, TOPOEXPORT_STRENGTHS, TOPOLUMA_STRENGTHS } from "@/lib/compare/topoexport";
+import { CHECKED, CHECKED_LABEL, FAQ, ROWS, SOURCES, TOPOEXPORT_STRENGTHS, TOPOLUMA_STRENGTHS, UPDATED } from "@/lib/compare/topoexport";
 import { articleLd, ldJson } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 
 const PATH = "/compare/topoluma-vs-topoexport";
-const TITLE = "TOPOLUMA vs TopoExport: an honest comparison";
-const DESCRIPTION = "TOPOLUMA and TopoExport both turn a place into CAD and 3D files. A side-by-side look at prices, area limits, terrain data, formats and analysis, with where each one is the better choice.";
+const TITLE = "TopoExport alternative: TOPOLUMA vs TopoExport, compared honestly";
+const DESCRIPTION = "Looking for a TopoExport alternative? TOPOLUMA and TopoExport both turn a place into CAD and 3D files. Prices, area limits, terrain data, formats and analysis side by side, with where each one is the better choice.";
 
 export const metadata: Metadata = {
-  title: "TOPOLUMA vs TopoExport — comparison and alternative",
+  title: { absolute: "TopoExport alternative — TOPOLUMA vs TopoExport compared" },
   description: DESCRIPTION,
   alternates: { canonical: PATH },
   openGraph: { title: TITLE, description: DESCRIPTION, url: PATH, type: "article" },
 };
 
 export default function CompareTopoExport() {
-  const ld = { "@context": "https://schema.org", ...articleLd({ title: TITLE, description: DESCRIPTION, path: PATH, published: CHECKED, modified: CHECKED }) };
+  const ld = {
+    "@context": "https://schema.org",
+    "@graph": [
+      articleLd({ title: TITLE, description: DESCRIPTION, path: PATH, published: CHECKED, modified: UPDATED }),
+      { "@type": "FAQPage", mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
+    ],
+  };
   return (
     <article className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
@@ -28,7 +34,7 @@ export default function CompareTopoExport() {
       <header className="mt-6 max-w-3xl">
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{TITLE}</h1>
         <p className="mt-4 text-lg text-muted">
-          Both tools take a place on the map and give you files for CAD, BIM and 3D software. They differ in where their data is strongest, how far the free version goes and what else you can do with a site. Here is the comparison, with TopoExport&apos;s side taken from its own website.
+          If you use TopoExport and are looking for an alternative, or are choosing between the two: both tools take a place on the map and give you files for CAD, BIM and 3D software. They differ in where their data is strongest, how far the free version goes and what else you can do with a site. Here is the comparison, with TopoExport&apos;s side taken from its own website.
         </p>
         <p className="mt-3 text-sm text-subtle">Checked on <time dateTime={CHECKED}>{CHECKED_LABEL}</time>. TopoExport is a trademark of its owner; {SITE.name} is not affiliated with or endorsed by TopoExport.</p>
         <div className="mt-6 flex flex-wrap gap-3">
@@ -103,6 +109,18 @@ export default function CompareTopoExport() {
         <div className="mt-6 flex flex-wrap gap-3">
           <ButtonLink href="/studio" size="lg">Open the studio <ArrowRight className="size-4" /></ButtonLink>
           <ButtonLink href="/signup" size="lg" variant="outline">Create a free account</ButtonLink>
+        </div>
+      </section>
+
+      <section className="mt-12 max-w-3xl" aria-labelledby="faq">
+        <h2 id="faq" className="text-xl font-semibold tracking-tight">Questions about switching from TopoExport</h2>
+        <div className="mt-4 divide-y divide-border border-y border-border">
+          {FAQ.map((f) => (
+            <div key={f.q} className="py-4">
+              <h3 className="font-medium">{f.q}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-fg/90">{f.a}</p>
+            </div>
+          ))}
         </div>
       </section>
 

@@ -41,13 +41,14 @@ const STEPS = [
 
 const SOFTWARE = ["AutoCAD", "Revit", "ArchiCAD", "SketchUp", "Rhino", "Blender", "Vectorworks", "BricsCAD", "QGIS", "Illustrator", "Inkscape", "PrusaSlicer"];
 
-const FAQ = [
+const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = [
   { q: "Is TOPOLUMA free?", a: "Yes — the studio and all exports are free while TOPOLUMA is in beta. An account is only needed to save projects, keep files and an export history." },
   { q: "Where does the data come from?", a: "Elevation comes from Mapterhorn, which combines the Copernicus GLO-30 model (about 30 m, worldwide) with more than a hundred higher-resolution national models, with Terrain Tiles on AWS as a fallback. Buildings, roads, water, vegetation and trees come from OpenStreetMap. See the data page for details." },
   { q: "How accurate are the contours?", a: "Outside countries with open lidar the elevation grid is typically 30 m, so contours describe the general shape of the land well but will not show retaining walls, terraces or small earthworks. For design development and approvals you still need a site survey." },
   { q: "How large can an area be?", a: `Up to ${MAX_AREA_KM2} km² per export. Dense city centres export fastest below about 4 km².` },
   { q: "Which coordinate systems are supported?", a: "Local coordinates with the origin at the south-west corner or the centre of the area (true north up), or the UTM zone of the site (WGS 84). 3D models always use local coordinates; IFC adds a map conversion to UTM." },
   { q: "Can I use the exports commercially?", a: "Yes. OpenStreetMap data is licensed under the ODbL, which allows commercial use as long as you credit “© OpenStreetMap contributors”. Every export includes the attribution." },
+  { q: "Is TOPOLUMA an alternative to TopoExport?", a: `Yes. Both turn a place on the map into CAD, BIM and 3D files. TOPOLUMA is free during the beta for areas up to ${MAX_AREA_KM2} km² and adds site analysis and a site plan editor; TopoExport has finer data in some countries, cadastral parcels and Revit files. TOPOLUMA is not affiliated with TopoExport.`, link: { href: "/compare/topoluma-vs-topoexport", label: "See the full comparison" } },
   { q: "Which software can open the files?", a: "DXF opens in AutoCAD, BricsCAD, ArchiCAD, Revit, Vectorworks, Rhino and SketchUp Pro. OBJ and STL open in almost every 3D tool and slicer. IFC opens in ArchiCAD, Revit, BlenderBIM and any IFC viewer." },
 ];
 
@@ -266,6 +267,7 @@ export default function Home() {
                   <span className="grid size-6 shrink-0 place-items-center rounded-md border border-border text-muted transition-transform group-open:rotate-45">+</span>
                 </summary>
                 <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{f.a}</p>
+                {f.link && <Link href={f.link.href} className="mt-2 inline-flex min-h-8 items-center gap-1 text-sm font-medium text-fg hover:text-accent">{f.link.label} <ArrowUpRight className="size-4" /></Link>}
               </details>
             ))}
           </div>

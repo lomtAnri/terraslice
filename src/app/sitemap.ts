@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { CHECKED } from "@/lib/compare/topoexport";
+import { UPDATED } from "@/lib/compare/topoexport";
 import { GUIDES } from "@/lib/guides";
 import { SITE } from "@/lib/site";
 import { SOLUTIONS } from "@/lib/solutions";
@@ -20,6 +20,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     ...pages.map(([path, priority]) => ({ url: at(path), changeFrequency: "monthly" as const, priority })),
     ...GUIDES.map((g) => ({ url: at(`/guides/${g.slug}`), lastModified: g.updated, changeFrequency: "monthly" as const, priority: 0.6 })),
-    { url: at("/compare/topoluma-vs-topoexport"), lastModified: CHECKED, changeFrequency: "monthly" as const, priority: 0.7 },
+    { url: at("/compare/topoluma-vs-topoexport"), lastModified: UPDATED, changeFrequency: "monthly" as const, priority: 0.7 },
   ];
 }

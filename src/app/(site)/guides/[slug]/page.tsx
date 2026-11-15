@@ -57,7 +57,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
           <h2 className="text-sm font-semibold">Related guides</h2>
           <ul className="mt-3 space-y-2">
             {related.map((r) => <li key={r.slug}><Link href={`/guides/${r.slug}`} className="text-[15px] font-medium text-accent hover:underline">{r.title}</Link></li>)}
-            <li><Link href="/compare/topoluma-vs-topoexport" className="text-[15px] font-medium text-accent hover:underline">TOPOLUMA vs TopoExport: an honest comparison</Link></li>
+            <li><Link href="/compare/topoluma-vs-topoexport" className="text-[15px] font-medium text-accent hover:underline">TopoExport alternative: TOPOLUMA vs TopoExport compared</Link></li>
           </ul>
         </nav>
       )}

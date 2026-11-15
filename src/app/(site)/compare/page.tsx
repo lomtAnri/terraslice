@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 const COMPARISONS = [
-  { href: "/compare/topoluma-vs-topoexport", title: "TOPOLUMA vs TopoExport", body: "Prices, area limits, terrain data, formats, sections and analysis side by side, and when each one is the better choice.", checked: CHECKED_LABEL },
+  { href: "/compare/topoluma-vs-topoexport", title: "TopoExport alternative: TOPOLUMA vs TopoExport", body: "Prices, area limits, terrain data, formats, sections and analysis side by side, and when each one is the better choice.", checked: CHECKED_LABEL },
 ];
 
 export default function ComparePage() {

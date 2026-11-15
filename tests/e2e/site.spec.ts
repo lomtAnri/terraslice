@@ -14,7 +14,7 @@ const PAGES = [
   { path: "/cookies", h1: "Cookies" },
   { path: "/solutions/dxf-site-plan-export", h1: "DXF site plan export" },
   { path: "/compare", h1: "Compare TOPOLUMA" },
-  { path: "/compare/topoluma-vs-topoexport", h1: "TOPOLUMA vs TopoExport: an honest comparison" },
+  { path: "/compare/topoluma-vs-topoexport", h1: "TopoExport alternative: TOPOLUMA vs TopoExport, compared honestly" },
   { path: "/guides", h1: "Guides" },
   { path: "/guides/export-contour-lines-to-dxf", h1: "How to export contour lines to DXF for AutoCAD and other CAD software" },
   { path: "/guides/dem-to-dxf-contours", h1: "DEM to DXF: how elevation data becomes CAD contours" },
@@ -210,10 +210,15 @@ test.describe("marketing site", () => {
     const home = await ld("/");
     const types = home.flatMap((j) => (j["@graph"] ?? [j]).map((x: { "@type": string }) => x["@type"]));
     expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite", "SoftwareApplication"]));
-    const cmp = await ld("/compare/topoluma-vs-topoexport");
+    const cmp = (await ld("/compare/topoluma-vs-topoexport")).flatMap((j) => j["@graph"] ?? [j]);
     const crumbs = cmp.find((j) => j["@type"] === "BreadcrumbList");
     expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["Home", "Compare", "TOPOLUMA vs TopoExport"]);
-    expect(cmp.find((j) => j["@type"] === "TechArticle").dateModified).toBe("2026-11-14");
+    expect(cmp.find((j) => j["@type"] === "TechArticle").dateModified).toBe("2026-11-15");
+    // the questions shown on the page are the ones in the FAQ markup
+    const faq = cmp.find((j) => j["@type"] === "FAQPage");
+    expect(faq.mainEntity.length).toBe(5);
+    await expect(page.getByRole("heading", { level: 3, name: faq.mainEntity[0].name })).toBeVisible();
+    await expect(page).toHaveTitle("TopoExport alternative — TOPOLUMA vs TopoExport compared");
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
     await expect(page.getByRole("table")).toContainText("Largest area per export");
     await expect(page.getByText("not affiliated with or endorsed by TopoExport")).toBeVisible();
