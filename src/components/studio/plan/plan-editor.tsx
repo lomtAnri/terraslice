@@ -466,7 +466,7 @@ export function PlanEditor(props: PlanEditorProps) {
     const tol = tolM();
     let best: PlanElement | null = null, bo = -1, bi = -1;
     P.plan.elements.forEach((e, i) => {
-      if (!usable.has(e.layer) || !hits(e, p, tol)) return;
+      if (!usable.has(e.layer) || e.locked || !hits(e, p, tol)) return;
       const o = order.get(e.layer) ?? 0;
       if (o > bo || (o === bo && i > bi)) { best = e; bo = o; bi = i; }
     });
@@ -510,7 +510,7 @@ export function PlanEditor(props: PlanEditorProps) {
   const applySimilarity = (t: Similarity, message: string, scaled: boolean) => {
     const P = live.current;
     const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
-    const ids = new Set(P.plan.elements.filter((e) => P.selection.includes(e.id) && usable.has(e.layer)).map((e) => e.id));
+    const ids = new Set(P.plan.elements.filter((e) => P.selection.includes(e.id) && usable.has(e.layer) && !e.locked).map((e) => e.id));
     if (!ids.size) return;
     P.onCommit({ ...P.plan, elements: P.plan.elements.map((e) => (ids.has(e.id) ? { ...transformElement(e, t), ...(e.kind === "image" && scaled ? { calibrated: true } : {}) } : e)) });
     setHud((h) => ({ ...h, readout: message }));
@@ -696,7 +696,7 @@ export function PlanEditor(props: PlanEditorProps) {
       if (P.selection.length === 1) {
         const e = P.plan.elements.find((q) => q.id === P.selection[0]);
         const layer = e && P.plan.layers.find((l) => l.id === e.layer);
-        if (e && layer && !layer.locked) {
+        if (e && layer && !layer.locked && !e.locked) {
           const tol = tolM();
           const handles = handlesOf(e);
           const i = handles.findIndex((h) => Math.hypot(h[0] - w[0], h[1] - w[1]) <= tol);
@@ -734,7 +734,7 @@ export function PlanEditor(props: PlanEditorProps) {
     if (P.tool === "rotate") {
       if (S.rot) { finishRotate(true); redraw(); return; }
       const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
-      const chosen = P.plan.elements.filter((e) => P.selection.includes(e.id) && usable.has(e.layer));
+      const chosen = P.plan.elements.filter((e) => P.selection.includes(e.id) && usable.has(e.layer) && !e.locked);
       if (!chosen.length) {
         // nothing selected yet: a click picks the shape to turn
         const hit = pick(w);
@@ -760,7 +760,7 @@ export function PlanEditor(props: PlanEditorProps) {
     }
     if (REF_TOOLS.includes(P.tool)) {
       const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
-      if (!P.plan.elements.some((e) => P.selection.includes(e.id) && usable.has(e.layer))) {
+      if (!P.plan.elements.some((e) => P.selection.includes(e.id) && usable.has(e.layer) && !e.locked)) {
         const hit = pick(w);
         if (hit) P.setSelection([hit.id]);
         setHud((h) => ({ ...h, readout: hit ? (P.tool === "calibrate" ? "Now click the first of two points whose real distance you know" : "Now click point 1 on the selection") : "Click the drawing first" }));
@@ -907,7 +907,7 @@ export function PlanEditor(props: PlanEditorProps) {
       const box: Box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
       const usable = new Set(P.plan.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
       const tiny = Math.abs(d.b[0] - d.a[0]) < 3 && Math.abs(d.b[1] - d.a[1]) < 3;
-      const found = tiny ? [] : withGroups(P.plan, P.plan.elements.filter((e) => usable.has(e.layer) && inBox(e, box, crossing)).map((e) => e.id));
+      const found = tiny ? [] : withGroups(P.plan, P.plan.elements.filter((e) => usable.has(e.layer) && !e.locked && inBox(e, box, crossing)).map((e) => e.id));
       P.setSelection(d.add ? [...new Set([...P.selection, ...found])] : found);
       redraw(); return;
     }

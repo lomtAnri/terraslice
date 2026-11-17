@@ -223,6 +223,40 @@ export class SunScene {
     old?.dispose();
   }
 
+  /** Proposed massing volumes: solid blocks in their colours with fine edges, casting and taking shadows. Replaces earlier ones. */
+  setMassing(parts: { positions: Float32Array; indices: Uint32Array; color: string }[]) {
+    for (const o of this.massing) { this.scene.remove(o); (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); }
+    this.massing = [];
+    for (const p of parts) {
+      if (!p.indices.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(p.positions, 3));
+      g.setIndex(new THREE.BufferAttribute(p.indices, 1));
+      const flat = g.toNonIndexed();
+      flat.computeVertexNormals();
+      g.dispose();
+      const m = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ color: new THREE.Color(p.color), side: THREE.DoubleSide }));
+      m.castShadow = m.receiveShadow = true;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(flat, 25), new THREE.LineBasicMaterial({ color: 0x2b2e33 }));
+      this.scene.add(m, edges);
+      this.massing.push(m, edges);
+    }
+    this.shadowsDirty = true;
+  }
+  private massing: THREE.Object3D[] = [];
+
+  /** Whether the sun casts shadows. */
+  setShadows(on: boolean) { this.sun.castShadow = on; this.shadowsDirty = true; }
+
+  /** The terrain with its plan image, or plain like a white card model. */
+  setTerrainPlain(plain: boolean) {
+    this.terrainMat.color.set(plain ? 0xf2f1ec : 0xffffff);
+    if (plain && this.terrainMat.map) { this.savedMap = this.terrainMat.map; this.terrainMat.map = null; }
+    else if (!plain && !this.terrainMat.map && this.savedMap) { this.terrainMat.map = this.savedMap; this.savedMap = null; }
+    this.terrainMat.needsUpdate = true;
+  }
+  private savedMap: THREE.Texture | null = null;
+
   /** Show or hide buildings, trees and bridges (hidden ones cast no shadow). */
   setVisible(v: { buildings: boolean; trees: boolean; bridges: boolean }) {
     for (const k of ["buildings", "trees", "bridges"] as const) for (const o of this.groups[k]) o.visible = v[k];
@@ -297,6 +331,8 @@ export class SunScene {
   }
 
   dispose() {
+    this.setMassing([]);
+    this.savedMap?.dispose();
     this.terrainMat.map?.dispose();
     for (const d of this.disposables) d.dispose();
     for (const c of this.arc.children) { const m = c as THREE.Mesh; m.geometry.dispose(); (m.material as THREE.Material).dispose(); }

@@ -27,6 +27,8 @@ export const STYLE = {
   buildings3d: { dxf: "BUILDINGS_3D", aci: 7, stroke: "#30343a", width: 0.1, label: "Buildings" },
   trees3d: { dxf: "TREES_3D", aci: 94, stroke: "#4f8a3a", width: 0.1, label: "Trees" },
   bridges3d: { dxf: "BRIDGES_3D", aci: 8, stroke: "#6d6a64", width: 0.1, label: "Bridges" },
+  massing: { dxf: "PROPOSED_MASSING", aci: 30, stroke: "#c25b1f", width: 0.35, fill: "#f3c9a4", label: "Proposed massing" },
+  massing3d: { dxf: "PROPOSED_MASSING_3D", aci: 30, stroke: "#c25b1f", width: 0.1, label: "Proposed massing" },
 } satisfies Record<string, LayerStyle>;
 
 export type StyleKey = keyof typeof STYLE;

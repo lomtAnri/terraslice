@@ -46,6 +46,10 @@ export function RecentExports() {
           <option value="section-pdf">Section PDF</option>
           <option value="section-svg">Section SVG</option>
           <option value="section-csv">Section CSV</option>
+          <option value="massing-xlsx">Massing spreadsheet</option>
+          <option value="massing-pdf">Feasibility report</option>
+          <option value="massing-3dm">Massing Rhino</option>
+          <option value="massing-png">Presentation image</option>
         </Select>
       </div>
       <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-surface">

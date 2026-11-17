@@ -17,6 +17,7 @@ import { distance, pathLength, polygonArea } from "@/lib/geo/measure";
 import type { ImportFeatureCollection } from "@/lib/import";
 import { TreeLayer, type TreeInstance } from "./tree-layer";
 import { classesFor, type BuildingMode } from "@/lib/geo/building-style";
+import type { MassingCollection } from "@/lib/massing/geo";
 
 export type MapMode = "idle" | "draw-area" | "draw-section" | "measure" | "draw-parcel" | "pick-parcel" | "edit-parcel";
 
@@ -47,6 +48,14 @@ export interface MapImport {
 
 export interface Measurement { points: number; length: number; closed: boolean; area: number; perimeter: number }
 
+/** Proposed massing on the map: volumes (with base, top and colour), zones drawn by the user and the height envelope. */
+export interface MapMassing {
+  volumes: MassingCollection;
+  zones: GeoJSON.FeatureCollection;
+  /** the buildable area raised to the height limit, drawn as a translucent box (null: none) */
+  envelope: GeoJSON.FeatureCollection | null;
+}
+
 /** Two imagery providers compared over the same view: A left (or the left pane), B right. */
 export interface CompareView {
   mode: "swipe" | "side";
@@ -62,6 +71,8 @@ export interface ImageryStatus { loading: boolean; failed: number }
 export interface MapViewHandle {
   fitArea: (a: Area) => void;
   fitBox: (bbox: [number, number, number, number]) => void;
+  /** frame a box, then tilt the camera for the 3D view */
+  fitBox3d: (bbox: [number, number, number, number]) => void;
   flyTo: (c: LngLat, zoom?: number) => void;
   viewArea: () => Area | null;
 }
@@ -99,6 +110,12 @@ interface Props {
   selectedBuilding?: string | null;
   /** a building clicked on the map (its id), or null for a click on empty ground */
   onBuildingClick?: (id: string | null) => void;
+  /** proposed massing volumes, zones and envelope (null hides them) */
+  massing?: MapMassing | null;
+  /** a massing volume clicked (its id, and whether Shift was held to add it), or null for empty ground */
+  onMassingClick?: (id: string | null, add: boolean) => void;
+  /** a selected volume pushed or pulled in 3D to a new number of floors */
+  onMassingFloors?: (id: string, floors: number) => void;
   /** imagery for the Satellite basemap (the user's preferred provider) */
   satellite?: SatelliteSource;
   /** imagery comparison; replaces the basemap while set */
@@ -193,8 +210,13 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
   const sectionStart = useRef<LngLat | null>(null);
   /** a parcel corner being dragged: its index, the ring as it is now, and whether a corner was added */
   const cornerDrag = useRef<{ i: number; ring: LngLat[]; change: ParcelChange; moved: boolean } | null>(null);
+  /** a massing volume being pushed or pulled: where the drag started and the volume's floors then */
+  const push = useRef<{ id: string; y: number; floors: number; ftf: number; base: number; lat: number; next: number } | null>(null);
+  const [pushInfo, setPushInfo] = useState<{ x: number; y: number; text: string } | null>(null);
   /** measure tool: points so far, and whether the shape is finished */
   const measure = useRef<{ pts: LngLat[]; done: boolean; closed: boolean }>({ pts: [], done: false, closed: false });
+  /** the order the imports' layers were last stacked in */
+  const importOrder = useRef("");
   /** which feature collection each import's map source holds */
   const importData = useRef(new Map<string, ImportFeatureCollection>());
   const [treeLayer] = useState(() => new TreeLayer());
@@ -229,6 +251,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     if (!map) return;
     const P = latest.current;
     baseFilters.current.clear(); // a new style: its own filters
+    importOrder.current = "";
     brightenDark(map);
     if (P.compare?.mode === "swipe" && map.getLayer(COMPARE_B)) {
       const { on, off } = clipLayers(splitRef);
@@ -242,7 +265,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     if (!map.getSource("ts-dem-3d")) map.addSource("ts-dem-3d", { type: "raster-dem", tiles: [demTileUrl()], tileSize: 256, maxzoom: 15, encoding: "terrarium" });
     // the area outline is always visible, so its source carries the credit for generated trees
     if (!map.getSource("ts-area")) map.addSource("ts-area", { type: "geojson", data: EMPTY, attribution: '<a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a>' });
-    add("ts-mask"); add("ts-trees"); add("ts-handles"); add("ts-contours"); add("ts-buildings"); add("ts-solids"); add("ts-lines"); add("ts-areas"); add("ts-sections"); add("ts-section-ends"); add("ts-draft"); add("ts-circle"); add("ts-measure"); add("ts-measure-pts"); add("ts-parcel"); add("ts-buildable"); add("ts-parcel-edges"); add("ts-parcel-handles");
+    add("ts-mask"); add("ts-trees"); add("ts-handles"); add("ts-contours"); add("ts-buildings"); add("ts-solids"); add("ts-lines"); add("ts-areas"); add("ts-sections"); add("ts-section-ends"); add("ts-draft"); add("ts-circle"); add("ts-measure"); add("ts-measure-pts"); add("ts-parcel"); add("ts-buildable"); add("ts-parcel-edges"); add("ts-parcel-handles"); add("ts-zones"); add("ts-massing"); add("ts-envelope");
     const layer = (spec: AddLayerObject) => { if (!map.getLayer(spec.id)) map.addLayer(spec); };
     layer({ id: "ts-hillshade", type: "hillshade", source: "ts-dem", paint: { "hillshade-exaggeration": 0.35, "hillshade-shadow-color": P.dark ? "#000000" : "#5a4a3a", "hillshade-highlight-color": P.dark ? "#3a3f48" : "#ffffff" } });
     layer({ id: "ts-mask", type: "fill", source: "ts-mask", paint: { "fill-color": P.dark ? "#000" : "#1b1d22", "fill-opacity": P.dark ? 0.35 : 0.18 } });
@@ -278,6 +301,14 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       id: "ts-parcel-handles", type: "circle", source: "ts-parcel-handles",
       paint: { "circle-radius": ["case", ["==", ["get", "role"], "v"], 6, 4.5] as never, "circle-color": ["case", ["==", ["get", "role"], "v"], "#ffffff", "#e5532a"] as never, "circle-opacity": ["case", ["==", ["get", "role"], "v"], 1, 0.75] as never, "circle-stroke-color": ["case", ["==", ["get", "role"], "v"], "#e5532a", "#ffffff"] as never, "circle-stroke-width": 2 },
     });
+    // proposed massing: zones and volumes draped in 2D, extruded in 3D, and the height envelope
+    layer({ id: "ts-zones-fill", type: "fill", source: "ts-zones", paint: { "fill-color": ["match", ["get", "zone"], "height", "#d97706", "protected", "#7c3aed", "#e5484d"] as never, "fill-opacity": 0.16 } });
+    layer({ id: "ts-zones-line", type: "line", source: "ts-zones", paint: { "line-color": ["match", ["get", "zone"], "height", "#d97706", "protected", "#7c3aed", "#e5484d"] as never, "line-width": 1.8, "line-dasharray": [2, 1.5] } });
+    layer({ id: "ts-massing-fill", type: "fill", source: "ts-massing", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.85 } });
+    layer({ id: "ts-massing-line", type: "line", source: "ts-massing", paint: { "line-color": ["case", ["==", ["get", "selected"], 1], "#1d4ed8", ["==", ["get", "fail"], 1], "#c42b31", "#30343a"] as never, "line-width": ["case", ["==", ["get", "selected"], 1], 3, 1.2] as never } });
+    layer({ id: "ts-massing-3d", type: "fill-extrusion", source: "ts-massing", layout: { visibility: "none" }, paint: { "fill-extrusion-color": ["case", ["==", ["get", "selected"], 1], "#4f7cff", ["get", "color"]] as never, "fill-extrusion-height": ["get", "top"], "fill-extrusion-base": ["get", "base"], "fill-extrusion-opacity": 0.96, "fill-extrusion-vertical-gradient": true } });
+    // the translucent envelope draws after the volumes, so it tints them instead of hiding them
+    layer({ id: "ts-envelope-3d", type: "fill-extrusion", source: "ts-envelope", layout: { visibility: "none" }, paint: { "fill-extrusion-color": "#2f9e44", "fill-extrusion-height": ["get", "top"], "fill-extrusion-base": 0, "fill-extrusion-opacity": 0.12 } });
     layer({ id: "ts-measure-fill", type: "fill", source: "ts-measure", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#1f6feb", "fill-opacity": 0.12 } });
     layer({ id: "ts-measure-line", type: "line", source: "ts-measure", filter: ["!", ["to-boolean", ["get", "preview"]]], paint: { "line-color": "#1f6feb", "line-width": 2.4 } });
     layer({ id: "ts-measure-preview", type: "line", source: "ts-measure", filter: ["to-boolean", ["get", "preview"]], paint: { "line-color": "#1f6feb", "line-width": 2.4, "line-dasharray": [2, 1.5] } });
@@ -428,6 +459,13 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
         if (t === "txt") { map.setPaintProperty(lid, "text-color", color); map.setPaintProperty(lid, "text-opacity", imp.opacity); }
       }
     }
+    // files later in the list draw over earlier ones (the order is set in the Massing tab's context layers)
+    const order = list.map((i) => i.id).join(",");
+    if (order !== importOrder.current) {
+      importOrder.current = order;
+      const before = map.getLayer("ts-area-line") ? "ts-area-line" : undefined;
+      for (const imp of list) for (const t of ["fill", "line", "pt", "txt"]) if (map.getLayer(`imp-${imp.id}-${t}`)) map.moveLayer(`imp-${imp.id}-${t}`, before);
+    }
   }, []);
 
   /** The measure tool's shape and the numbers for the readout. */
@@ -492,7 +530,25 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     map.setLayoutProperty("ts-building-sel", "visibility", P.view3d ? "none" : "visible");
   }, []);
 
+  /** the massing collection last drawn, so a push or pull can preview on a copy of it */
+  const massingDrawn = useRef<MassingCollection | null>(null);
+  const syncMassing = useCallback(() => {
+    const map = mapRef.current;
+    const P = latest.current;
+    const m = P.massing ?? null;
+    massingDrawn.current = m?.volumes ?? null;
+    setData("ts-massing", (m?.volumes ?? EMPTY) as GeoJSON.FeatureCollection);
+    setData("ts-zones", m?.zones ?? EMPTY);
+    setData("ts-envelope", m?.envelope ?? EMPTY);
+    if (!map || !map.getLayer("ts-massing-3d")) return;
+    map.setLayoutProperty("ts-massing-3d", "visibility", P.view3d && m ? "visible" : "none");
+    map.setLayoutProperty("ts-envelope-3d", "visibility", P.view3d && m?.envelope ? "visible" : "none");
+    map.setLayoutProperty("ts-massing-fill", "visibility", !P.view3d && m ? "visible" : "none");
+    map.setLayoutProperty("ts-massing-line", "visibility", m ? "visible" : "none");
+  }, [setData]);
+
   const syncAll = useCallback(() => {
+    syncMassing();
     syncBuildingStyle();
     syncParcel();
     syncArea(latest.current.area);
@@ -502,7 +558,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     syncImports();
     syncMeasure();
     sync3d();
-  }, [syncArea, syncPreview, syncSections, syncCircle, syncImports, syncMeasure, sync3d, syncParcel, syncBuildingStyle]);
+  }, [syncArea, syncPreview, syncSections, syncCircle, syncImports, syncMeasure, sync3d, syncParcel, syncBuildingStyle, syncMassing]);
 
   // create the map once
   useEffect(() => {
@@ -565,6 +621,17 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
         drag.current = { kind: "draw", start: ll(e) };
         return;
       }
+      // push or pull a selected massing volume in 3D: drag it up or down a floor at a time
+      if (P2.mode === "idle" && P2.view3d && P2.massing && P2.onMassingFloors && map.getLayer("ts-massing-3d")) {
+        const hit = map.queryRenderedFeatures(e.point, { layers: ["ts-massing-3d"] })[0];
+        const f = hit ? P2.massing.volumes.features.find((x) => x.properties.id === hit.properties?.id) : undefined;
+        if (f && f.properties.selected && !f.properties.locked) {
+          e.preventDefault();
+          map.dragPan.disable();
+          push.current = { id: f.properties.id, y: e.point.y, floors: f.properties.floors, ftf: Math.max(2, (f.properties.top - f.properties.base) / Math.max(1, f.properties.floors)), base: f.properties.base, lat: e.lngLat.lat, next: f.properties.floors };
+          return;
+        }
+      }
       if (P2.mode === "idle" && P2.area && map.getLayer("ts-handles")) {
         const hit = map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ["ts-handles"] })[0];
         if (!hit) return;
@@ -583,6 +650,22 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       const d = drag.current;
       const P2 = latest.current;
       const c = cornerDrag.current;
+      const pp = push.current;
+      if (pp) {
+        // metres per screen pixel at the volume, and how much of a vertical line the tilted view shows
+        const mpp = (40075016.686 * Math.cos((pp.lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+        const tilt = Math.max(0.35, Math.sin((map.getPitch() * Math.PI) / 180));
+        const dh = ((pp.y - e.point.y) * mpp) / tilt;
+        const floors = Math.max(1, Math.min(300, Math.round((pp.floors * pp.ftf + dh) / pp.ftf)));
+        if (floors !== pp.next) {
+          pp.next = floors;
+          const fc = massingDrawn.current;
+          if (fc) setData("ts-massing", { ...fc, features: fc.features.map((x) => (x.properties.id === pp.id ? { ...x, properties: { ...x.properties, top: pp.base + floors * pp.ftf } } : x)) } as GeoJSON.FeatureCollection);
+        }
+        const diff = floors - pp.floors;
+        setPushInfo({ x: e.point.x, y: e.point.y, text: `${floors} floor${floors === 1 ? "" : "s"} · ${(floors * pp.ftf).toFixed(1)} m${diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""}` });
+        return;
+      }
       if (c) {
         c.ring[c.i] = ll(e);
         c.moved = true;
@@ -611,6 +694,15 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       }
     });
     const finish = (e: MapMouseEvent) => {
+      const pp = push.current;
+      if (pp) {
+        push.current = null;
+        map.dragPan.enable();
+        setPushInfo(null);
+        if (pp.next !== pp.floors) latest.current.onMassingFloors?.(pp.id, pp.next);
+        else syncMassing();
+        return;
+      }
       const corner = cornerDrag.current;
       if (corner) {
         cornerDrag.current = null;
@@ -634,6 +726,13 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     // a hand over buildings that can be picked (other tools keep their own cursors)
     map.on("mousemove", (e: MapMouseEvent) => {
       const P2 = latest.current, canvas = map.getCanvas();
+      if (P2.mode === "idle" && P2.massing && P2.onMassingClick) {
+        const layer = P2.view3d ? "ts-massing-3d" : "ts-massing-fill";
+        const f = map.getLayer(layer) ? map.queryRenderedFeatures(e.point, { layers: [layer] })[0] : undefined;
+        const cur = f ? (f.properties?.selected && P2.view3d && !f.properties?.locked ? "ns-resize" : "pointer") : "";
+        if (cur !== canvas.style.cursor && (cur || canvas.style.cursor === "pointer" || canvas.style.cursor === "ns-resize")) canvas.style.cursor = cur;
+        if (f) return;
+      }
       if (P2.mode !== "idle" || !P2.onBuildingClick) return;
       const layer = P2.view3d ? "ts-buildings-3d" : "ts-buildings";
       const over = !!map.getLayer(layer) && map.queryRenderedFeatures(e.point, { layers: [layer] }).length > 0;
@@ -679,6 +778,12 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
         P2.onSectionCreate(a, ll(e));
         P2.onModeDone();
         return;
+      }
+      if (P2.mode === "idle" && P2.massing && P2.onMassingClick) {
+        const layer = P2.view3d ? "ts-massing-3d" : "ts-massing-fill";
+        const f = map.getLayer(layer) ? map.queryRenderedFeatures(e.point, { layers: [layer] })[0] : undefined;
+        P2.onMassingClick(f?.properties?.id ? String(f.properties.id) : null, e.originalEvent.shiftKey);
+        if (f) return;
       }
       if (P2.mode === "idle" && map.getLayer("ts-sections")) {
         const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ["ts-sections", "ts-section-ends"] })[0];
@@ -742,7 +847,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     map.on("moveend", view);
     map.once("load", view);
     return () => { map.remove(); mapRef.current = null; setMapReady(null); };
-  }, [addOverlays, setData, syncArea, syncMeasure, syncParcelDraft]);
+  }, [addOverlays, setData, syncArea, syncMeasure, syncParcelDraft, syncMassing]);
 
   // basemap / theme / satellite provider / comparison
   const cmp = props.compare;
@@ -770,6 +875,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
   useEffect(() => { syncCircle(); }, [props.circle, syncCircle]);
   useEffect(() => { syncImports(); }, [props.imports, syncImports]);
   useEffect(() => { syncParcel(); }, [props.parcel, syncParcel]);
+  useEffect(() => { if (!push.current) syncMassing(); }, [props.massing, props.view3d, syncMassing]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -811,6 +917,12 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     fitBox(b: [number, number, number, number]) {
       mapRef.current?.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80, duration: 900, maxZoom: 19 });
     },
+    fitBox3d(b: [number, number, number, number]) {
+      const map = mapRef.current;
+      if (!map) return;
+      map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 90, duration: 0, maxZoom: 18.5, pitch: 0, bearing: 0 });
+      map.easeTo({ pitch: 58, bearing: -25, zoom: map.getZoom() - 0.3, duration: 900 });
+    },
     flyTo(c: LngLat, zoom = 14) { mapRef.current?.flyTo({ center: c as LngLatLike, zoom, duration: 1200 }); },
     viewArea() {
       const map = mapRef.current;
@@ -829,6 +941,7 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     <div className="absolute inset-0 flex flex-col md:flex-row">
       <div className={side ? "relative h-1/2 w-full md:h-full md:w-1/2" : "relative h-full w-full"}>
         <div ref={box} className="h-full w-full" role="application" aria-label="Map. Use the side panel to set the area; drag the orange handles to resize." />
+        {pushInfo && <div className="pointer-events-none absolute z-10 rounded-md bg-fg px-2 py-1 font-mono text-[11px] text-bg shadow-float" style={{ left: pushInfo.x + 14, top: pushInfo.y - 30 }} data-testid="push-readout">{pushInfo.text}</div>}
       </div>
       {side && props.compare && (
         <div className="relative h-1/2 w-full border-t-2 border-fg md:h-full md:w-1/2 md:border-l-2 md:border-t-0" data-testid="compare-side">

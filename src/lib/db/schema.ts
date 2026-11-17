@@ -237,6 +237,33 @@ export const billingEvents = pgTable("billing_events", {
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Read-only links to a frozen copy of chosen massing scenarios (see lib/server/shares.ts). The link
+ * carries a random token; only its SHA-256 is stored. The snapshot holds nothing but what the owner
+ * chose to show: no project id, no account details, no files.
+ */
+export const shareLinks = pgTable(
+  "share_links",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    /** SHA-256 (hex) of the token in the link */
+    tokenHash: text("token_hash").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** the last characters of the token, so the owner can tell links apart */
+    hint: text("hint").notNull(),
+    title: text("title").notNull(),
+    /** what the link shows, as it was when the link was made (lib/massing/share.ts) */
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    views: integer("views").notNull().default(0),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("share_links_token_idx").on(t.tokenHash), index("share_links_project_idx").on(t.projectId, t.createdAt)],
+);
+
 export const osmCache = pgTable("osm_cache", {
   key: text("key").primaryKey(),
   data: jsonb("data").notNull(),

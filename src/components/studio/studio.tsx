@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, ChevronDown, Cloud, CloudOff, Columns2, Crosshair, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
+import { Box, Building2, ChevronDown, Cloud, CloudOff, Columns2, Crosshair, LandPlot, Layers3, Loader2, Map as MapIcon, Mountain, PenTool, Play, RefreshCw, Ruler, Save, ScanLine, Download, Square, Sun, Target, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -60,6 +60,14 @@ import type { PlanImportResult } from "./plan/plan-import";
 import type { PlanTool, SaveState, Underlay, UnderlayGroup } from "./plan/plan-editor";
 import type { PresentScene } from "./plan/render";
 import { PlanPanel } from "./plan/plan-panel";
+import { MassingPanel } from "./massing/massing-panel";
+import type { MassingCtx, MassingSection, MassingView } from "./massing/controls";
+import { massingParts, PresentationView, renderPresentation, type Scene3D } from "./massing/presentation";
+import { summarize, COMPARE_ROWS, fmtValue, type SiteContext } from "@/lib/massing/summary";
+import { volumesToGeoJson, zonesToGeoJson } from "@/lib/massing/geo";
+import { multiArea } from "@/lib/massing/geometry";
+import { ftfOf } from "@/lib/massing/feasibility";
+import { activeScenario } from "@/lib/massing/model";
 import { dateLabel, localParts, seasonDates, siteTimeZone, type IsoDate } from "@/lib/geo/sun";
 import dynamic from "next/dynamic";
 
@@ -67,7 +75,7 @@ const PlanEditor = dynamic(() => import("./plan/plan-editor").then((m) => m.Plan
 const PlanImportDialog = dynamic(() => import("./plan/plan-import").then((m) => m.PlanImportDialog), { ssr: false });
 const SunView = dynamic(() => import("./sun/sun-view").then((m) => m.SunView), { ssr: false, loading: () => <div className="absolute inset-0 grid place-items-center bg-surface text-sm text-muted">Loading the 3D sun study…</div> });
 
-type Tab = "area" | "parcel" | "layers" | "sections" | "sun" | "analysis" | "plan" | "export";
+type Tab = "area" | "parcel" | "layers" | "sections" | "sun" | "analysis" | "plan" | "massing" | "export";
 type Status = "idle" | "loading" | "ready" | "error";
 
 // storage keys keep the original product id so drafts saved before the rename still load
@@ -750,15 +758,20 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     router.push(`/${to}?next=${encodeURIComponent("/studio?restore=1")}`);
   };
 
+  // --- massing: which step is open and how the site is shown (the model is built for the presentation and report)
+  const [massSection, setMassSection] = useState<MassingSection>("massing");
+  const [massView, setMassView] = useState<MassingView>("plan");
+  const wantsModel = tab === "massing" && (massSection === "presentation" || massSection === "export");
+
   // --- sun study ---------------------------------------------------------------------------------
   const tzAt = area ? `${area.center[1].toFixed(3)},${area.center[0].toFixed(3)}` : null;
   const tz = sunTz && sunTz.at === tzAt ? sunTz.tz : null;
   useEffect(() => {
-    if ((tab !== "sun" && tab !== "analysis") || !area || !tzAt || (sunTz && sunTz.at === tzAt)) return;
+    if ((tab !== "sun" && tab !== "analysis" && !wantsModel) || !area || !tzAt || (sunTz && sunTz.at === tzAt)) return;
     let live = true;
     void siteTimeZone(area.center[1], area.center[0]).then((z) => { if (live) setSunTz({ at: tzAt, tz: z }); });
     return () => { live = false; };
-  }, [tab, area, tzAt, sunTz]);
+  }, [tab, area, tzAt, sunTz, wantsModel]);
   const sunKey = ready ? JSON.stringify([dataKey, settings.layers, settings.terrain, settings.buildings, settings.contours]) : null;
   const SL = settings.sun.layers;
   const drapeOpts = useMemo(() => ({ contours: SL.contours, roads: SL.roads, water: SL.water, vegetation: SL.vegetation, buildings: SL.buildings }), [SL.contours, SL.roads, SL.water, SL.vegetation, SL.buildings]);
@@ -768,14 +781,14 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   const sunReq = useRef<string | null>(null);
   useEffect(() => {
     const eng = engine.current;
-    if (tab !== "sun" || !sunKey || !eng || (sunModel && sunModel.key === sunKey) || sunReq.current === sunKey) return;
+    if (!(tab === "sun" || wantsModel) || !sunKey || !eng || (sunModel && sunModel.key === sunKey) || sunReq.current === sunKey) return;
     sunReq.current = sunKey;
     setSunLoading(true);
     eng.call({ type: "sunModel", settings, drape: drapeOpts })
       .then((r) => { if (sunReq.current === sunKey) { setSunModel({ key: sunKey, model: r.model }); setSunDrape({ key: `${sunKey}|${drapeKey}`, bitmap: r.model.drape }); } })
       .catch((e) => { if (sunReq.current === sunKey) toast({ kind: "error", title: "The sun study could not be built", body: e instanceof Error ? e.message : undefined }); })
       .finally(() => { if (sunReq.current === sunKey) { sunReq.current = null; setSunLoading(false); } });
-  }, [tab, sunKey, sunModel, settings, toast, drapeOpts, drapeKey]);
+  }, [tab, sunKey, sunModel, settings, toast, drapeOpts, drapeKey, wantsModel]);
   // a new plan on the terrain when the shown layers change
   const drapeReq = useRef<string | null>(null);
   useEffect(() => {
@@ -1207,7 +1220,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   const planClip = useRef<PlanElement[]>([]);
   const planActions = useMemo(() => {
     const usable = (pl: Plan) => new Set(pl.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
-    const chosen = () => { const pl = planNow.current, ok = usable(pl), ids = new Set(planSel); return pl.elements.filter((e) => ids.has(e.id) && ok.has(e.layer)); };
+    const chosen = () => { const pl = planNow.current, ok = usable(pl), ids = new Set(planSel); return pl.elements.filter((e) => ids.has(e.id) && ok.has(e.layer) && !e.locked); };
     // copies land a little down and to the right, by about a twentieth of their size
     const offsetFor = (els: PlanElement[]) => { const b = unionBox(els.map(elementBox)); const d = b ? Math.max(0.5, Math.hypot(b[2] - b[0], b[3] - b[1]) / 20) : 1; const k = [0.5, 1, 2, 5, 10, 20, 50].find((v) => v >= d) ?? 50; return k; };
     const clones = (els: PlanElement[], d: number, pl: Plan) => {
@@ -1221,7 +1234,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       duplicate: () => { const pl = planNow.current, els = chosen(); if (!els.length || pl.elements.length + els.length > MAX_PLAN_ELEMENTS) return; const c = clones(els, offsetFor(els), pl); commitPlan({ ...pl, elements: [...pl.elements, ...c] }); setPlanSel(c.map((e) => e.id)); },
       copy: () => { planClip.current = chosen(); },
       paste: () => { const pl = planNow.current, els = planClip.current; if (!els.length || pl.elements.length + els.length > MAX_PLAN_ELEMENTS) return; const c = clones(els, offsetFor(els), pl); commitPlan({ ...pl, elements: [...pl.elements, ...c] }); setPlanSel(c.map((e) => e.id)); },
-      selectAll: () => { const pl = planNow.current, ok = usable(pl); setPlanSel(pl.elements.filter((e) => ok.has(e.layer)).map((e) => e.id)); },
+      selectAll: () => { const pl = planNow.current, ok = usable(pl); setPlanSel(pl.elements.filter((e) => ok.has(e.layer) && !e.locked).map((e) => e.id)); },
       nudge: (dx: number, dy: number) => { const pl = planNow.current, ids = new Set(chosen().map((e) => e.id)); if (!ids.size) return; commitPlan({ ...pl, elements: pl.elements.map((e) => (ids.has(e.id) ? moveElement(e, dx, dy) : e)) }, `nudge:${[...ids].join(",")}`); },
     };
   }, [planSel, commitPlan]);
@@ -1234,7 +1247,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
   // the site under the plan, in plan metres
   const planUnderlay = useMemo<Underlay>(() => {
     const none: Underlay = { groups: [], texts: [], points: null, edges: [], fit: null, scene: null, extras: { parcel: null, buildable: [], files: [] } };
-    if (tab !== "plan" || !planProj) return none;
+    if ((tab !== "plan" && tab !== "massing") || !planProj) return none;
     const L = (c: number[]): XY => planProj.toLocal(c[0], c[1]);
     const zones = (JSON.parse(clearSpec) as { pts: [number, number][]; clears: "trees" | "buildings" | "all" }[])
       .map((z, i) => ({ id: `z${i}`, layer: "z", kind: "clear" as const, pts: z.pts, clears: z.clears, stroke: null, width: 0, dash: "solid" as const, fill: null, fillOpacity: 1, opacity: 1 }));
@@ -1458,6 +1471,113 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     return area ? "Ready to generate." : "Choose an area to begin.";
   }, [demStatus, osmStatus, buildStatus, buildError, stale, ready, stats, area]);
 
+  // --- massing ------------------------------------------------------------------------------------
+  // the parcel and its buildable area on the plan's own metres, for the feasibility and rules
+  const site = useMemo<SiteContext & { buildableArea: number | null }>(() => {
+    const toPlan = (q: LngLat): XY => planProj!.toLocal(q[0], q[1]);
+    const parcelIn = mapParcel && planProj && parcel ? { ring: mapParcel.ring.map(toPlan), area: parcel.area, buildable: mapParcel.buildable.map((poly) => poly.map((r) => r.map(toPlan))) } : null;
+    return {
+      parcel: parcelIn, source: P.source, preset: P.preset, parcelRules: P.rules,
+      buildableArea: parcelIn?.buildable ? multiArea(parcelIn.buildable) : null,
+    };
+  }, [mapParcel, planProj, parcel, P.source, P.preset, P.rules]);
+  const massingOn = tab === "massing";
+  const summaries = useMemo(() => (massingOn ? summarize(settings, site) : []), [massingOn, settings.plan, settings.massing.scenarios, settings.massing.active, settings.massing.rules, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  const currentSummary = summaries.find((x) => x.active) ?? summaries[0];
+  const MS = settings.massing;
+  const mapMassing = useMemo(() => {
+    if (!massingOn || !planProj || !currentSummary) return null;
+    const toLL = (p: XY): LngLat => planProj.toLngLat(p[0], p[1]);
+    const R = P.rules;
+    // the height envelope: the buildable area (or the parcel) raised to the height limit
+    const env = MS.view.envelope && mapParcel && (R.maxHeight !== null || R.maxFloors !== null)
+      ? { type: "FeatureCollection" as const, features: (mapParcel.buildable.length ? mapParcel.buildable : [[mapParcel.ring]]).map((poly) => ({ type: "Feature" as const, properties: { top: R.maxHeight ?? (R.maxFloors ?? 0) * activeScenario(MS).assumptions.ftf.residential }, geometry: { type: "Polygon" as const, coordinates: poly.map((r) => [...r, r[0]]) } })) }
+      : null;
+    return {
+      volumes: volumesToGeoJson(currentSummary.metrics.volumes, toLL, { colorBy: MS.view.colorBy, flags: currentSummary.compliance.flags, selected: planSel }),
+      zones: zonesToGeoJson(settings.plan.elements, toLL) as GeoJSON.FeatureCollection,
+      envelope: env,
+    };
+  }, [massingOn, planProj, currentSummary, MS, planSel, settings.plan.elements, mapParcel, P.rules]);
+  /** A volume pushed or pulled in 3D to a new number of floors. */
+  const massingFloors = useCallback((id: string, floors: number) => {
+    const pl = planNow.current;
+    const A = activeScenario(settings.massing).assumptions;
+    commitPlan({ ...pl, elements: pl.elements.map((e) => { if (e.id !== id) return e; const ftf = ftfOf(e, A); return { ...e, floors, ftf, height: Math.round(floors * ftf * 100) / 100 }; }) });
+  }, [commitPlan, settings.massing]);
+  // the 3D view shows the massing; the plan view edits it
+  useEffect(() => {
+    if (tab !== "massing" || massView !== "3d") return;
+    if (!view3d) setView3d(true);
+    // frame the massing and the parcel
+    const pts = [...(mapMassing?.volumes.features.flatMap((f) => f.geometry.coordinates[0]) ?? []), ...(mapParcel?.ring ?? [])];
+    if (!pts.length) return;
+    const t = setTimeout(() => mapRef.current?.fitBox3d([Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))]), 750);
+    return () => clearTimeout(t);
+  }, [tab, massView]); // eslint-disable-line react-hooks/exhaustive-deps
+  // where new typologies land: the middle of the buildable area (or the parcel, or the plan's origin), along the longest front
+  const placeAt = useMemo(() => {
+    const B = site.parcel?.buildable?.[0]?.[0] ?? site.parcel?.ring ?? null;
+    if (!B || !B.length) return { at: [0, 0] as XY, angle: 0 };
+    const c: XY = [B.reduce((t, q) => t + q[0], 0) / B.length, B.reduce((t, q) => t + q[1], 0) / B.length];
+    const front = parcel?.edges.filter((e) => e.kind === "front").sort((a, b) => b.length - a.length)[0] ?? parcel?.edges.slice().sort((a, b) => b.length - a.length)[0];
+    let angle = front ? (Math.atan2(front.b[1] - front.a[1], front.b[0] - front.a[0]) * 180) / Math.PI : 0;
+    if (angle > 90) angle -= 180;
+    if (angle < -90) angle += 180;
+    return { at: c, angle: Math.round(angle * 10) / 10 };
+  }, [site.parcel, parcel]);
+  const scene3d = useMemo<Scene3D | null>(() => {
+    if (!wantsModel || !sunModel || !area || !planProj || !tz || !currentSummary) return null;
+    const ap = new Projector(area);
+    const parts = massingParts(currentSummary.metrics.volumes, planProj, ap, sunModel.model, false, currentSummary.assumptions.roofPitch);
+    const extra: XY[] = (mapParcel?.ring ?? []).map(([x, y]) => ap.toLocal(x, y));
+    const today = new Date().toISOString().slice(0, 10);
+    return { model: sunModel.model, drape: sunDrape?.bitmap ?? sunModel.model.drape, parts, extra, lat: area.center[1], lng: area.center[0], tz, date: seasons?.june ?? today };
+  }, [wantsModel, sunModel, area, planProj, tz, currentSummary, mapParcel, sunDrape, seasons]);
+  const [rendering, setRendering] = useState(false);
+  const overlayFor = useCallback(() => {
+    const M = currentSummary?.metrics;
+    const pick = ["gfa", "far", "coverage", "units", "maxh"];
+    return {
+      title: name.trim() || "Massing study",
+      subtitle: `${currentSummary?.name ?? ""}${placeName ? ` · ${placeName}` : ""}`,
+      metrics: M ? COMPARE_ROWS.filter((r) => pick.includes(r.id)).map((r) => [r.label, fmtValue(r.get(M), r.format)] as [string, string]) : [],
+      credit: "TOPOLUMA · terrain © Mapterhorn, map data © OpenStreetMap contributors · massing figures are estimates",
+    };
+  }, [currentSummary, name, placeName]);
+  const renderImage = useCallback(async (o: { maxWidth?: number } = {}) => {
+    if (!scene3d) return null;
+    return renderPresentation(scene3d, settings.massing.presentation, overlayFor(), o.maxWidth);
+  }, [scene3d, settings.massing.presentation, overlayFor]);
+  const downloadPresentation = async () => {
+    if (!scene3d || rendering) return;
+    setRendering(true);
+    try {
+      const png = await renderPresentation(scene3d, settings.massing.presentation, overlayFor());
+      const fileName = `${(name.trim() || "massing").replace(/[^\w-]+/g, "-").toLowerCase()}-view.png`;
+      downloadBlob(fileName, png as BlobPart, "image/png");
+      logExport(["massing-png"], fileName, png.byteLength);
+      toast({ kind: "success", title: "Image ready", body: fileName });
+    } catch (e) {
+      toast({ kind: "error", title: "The image could not be made", body: e instanceof Error ? e.message : undefined });
+    } finally { setRendering(false); }
+  };
+  const massingCtx: MassingCtx | null = currentSummary ? {
+    settings, update, commitPlan,
+    resetHistory: () => { planHist.current = { past: [], future: [], key: null, at: 0 }; syncHist(); },
+    selection: planSel, setSelection: setPlanSel,
+    summaries, current: currentSummary, site, place: placeAt,
+    toLL: planProj ? (p: XY): LngLat => planProj.toLngLat(p[0], p[1]) : null, origin: planOrigin,
+    name, placeName, projectId, signedIn: !!user, dirty,
+    setView: (v) => { setMassView(v); if (massSection === "presentation") setMassSection("massing"); },
+    setSection: setMassSection,
+    onTool: (t) => { setMassView("plan"); if (massSection === "presentation") setMassSection("massing"); setPlanTool(t); },
+    onOpenTab: (t) => setTab(t),
+    actions: planActions,
+    renderImage, presentationReady: !!scene3d,
+    logExport, toast,
+  } : null;
+
   const TABS: { id: Tab; label: string; icon: typeof MapIcon }[] = [
     { id: "area", label: "Area", icon: Square },
     { id: "parcel", label: "Parcel", icon: LandPlot },
@@ -1466,6 +1586,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
     { id: "sun", label: "Sun", icon: Sun },
     { id: "analysis", label: "Analysis", icon: Target },
     { id: "plan", label: "Plan", icon: PenTool },
+    { id: "massing", label: "Massing", icon: Building2 },
     { id: "export", label: "Export", icon: Download },
   ];
 
@@ -1496,7 +1617,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
       <div role="main" id="main" className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row">
         <aside className={cn("flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-surface md:w-[404px] md:flex-row md:border-r md:border-t-0", mobilePanel ? "h-[52%] md:h-auto" : "h-auto md:h-auto")} aria-label="Studio controls">
           <div className="flex shrink-0 items-center border-b border-border md:w-16 md:flex-col md:items-stretch md:border-b-0 md:border-r md:bg-bg/60 md:py-2">
-            <div role="tablist" aria-label="Studio steps" className="grid flex-1 grid-cols-8 md:flex md:flex-none md:flex-col md:gap-0.5 md:px-1.5">
+            <div role="tablist" aria-label="Studio steps" className="grid flex-1 grid-cols-9 md:flex md:flex-none md:flex-col md:gap-0.5 md:px-1.5">
               {TABS.map(({ id, label, icon: Icon }) => (
                 <button key={id} role="tab" type="button" aria-selected={tab === id} aria-controls={`panel-${id}`} id={`tab-${id}`} onClick={() => { setTab(id); setMobilePanel(true); }} className={cn("relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium tracking-tight transition-colors md:rounded-md md:py-2", tab === id ? "text-fg md:bg-surface md:shadow-[0_0_0_1px_var(--border),0_1px_2px_rgba(0,0,0,0.05)]" : "text-muted hover:text-fg md:hover:bg-surface-2")}>
                   <Icon className="size-[17px]" strokeWidth={tab === id ? 2 : 1.75} />
@@ -1555,6 +1676,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
                 files={projectedImports.map(({ f, out }) => ({ id: f.id, name: f.name, features: f.parsed.features.length, shown: !PL.hiddenFiles.includes(f.id), placed: "fc" in out }))}
                 onCopyFile={copyFileToPlan} actions={planActions} onExport={() => void exportPlan()} onSave={canSave ? () => void exportPlan(true) : undefined} saving={savingExport === "plan"} exporting={planExporting} fit={planUnderlay.fit} onTool={(t) => setPlanTool(t)} />
             )}
+            {tab === "massing" && massingCtx && <MassingPanel c={massingCtx} section={massSection} view={massView} onRender={() => void downloadPresentation()} rendering={rendering} />}
             {tab === "export" && <ExportPanel area={area} settings={settings} update={update} ready={ready} stale={stale} exporting={exporting} onExport={() => void doExport()} onSave={canSave ? () => void doExport(true) : undefined} saving={savingExport === "site"} />}
           </div>
           <div className={cn("shrink-0 border-t border-border bg-surface px-4 py-3", tab === "export" && "hidden")}>
@@ -1595,7 +1717,10 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             buildingMode={buildingMode}
             buildingHidden={buildingHidden}
             selectedBuilding={selInfo ? selBuilding : null}
-            onBuildingClick={(id) => setSelBuilding(tab === "plan" || tab === "sun" ? null : id)}
+            onBuildingClick={(id) => setSelBuilding(tab === "plan" || tab === "sun" || tab === "massing" ? null : id)}
+            massing={mapMassing}
+            onMassingClick={tab === "massing" ? (id, add) => setPlanSel((sel) => (id ? (add ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id]) : add ? sel : [])) : undefined}
+            onMassingFloors={tab === "massing" ? massingFloors : undefined}
             satellite={satellite}
             compare={im.open ? { mode: im.mode, a: im.a, b: im.b, split: im.split } : null}
             onImageryStatus={im.setStatus}
@@ -1614,7 +1739,16 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             <div className="absolute inset-0 z-20 grid place-items-center bg-surface"><BrandLoader label="Building the 3D sun study…" /></div>
           )}
 
-          {tab === "plan" && (
+          {tab === "massing" && massSection === "presentation" && (
+            <div className="absolute inset-0 z-20">
+              {scene3d ? (
+                <PresentationView s={scene3d} p={settings.massing.presentation} onSaveView={(azimuth, elevation) => update((x) => ({ ...x, massing: { ...x.massing, presentation: { ...x.massing.presentation, azimuth, elevation } } }))} />
+              ) : (
+                <div className="bg-survey-grid grid size-full place-items-center bg-surface p-6 text-center">{ready ? <BrandLoader label="Building the 3D model…" /> : <EmptyState icon={<Box />} title="No 3D site model yet" body="Generate the preview: the presentation is rendered from the terrain and surroundings." />}</div>
+              )}
+            </div>
+          )}
+          {(tab === "plan" || (tab === "massing" && massView === "plan" && massSection !== "presentation")) && (
             <div className="absolute inset-0 z-20">
               {planProj ? (
                 <PlanEditor plan={PL} underlay={planUnderlay} tool={planTool} setTool={setPlanTool} selection={planSel} setSelection={setPlanSel}
@@ -1649,7 +1783,7 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
 
-          {im.open && tab !== "plan" && tab !== "sun" && !(tab === "analysis" && !analysisMap) && (
+          {im.open && tab !== "plan" && tab !== "sun" && tab !== "massing" && !(tab === "analysis" && !analysisMap) && (
             <>
               {im.mode === "swipe" && <SwipeDivider split={im.split} onChange={im.setSplit} labelA={im.a.name} labelB={im.b.name} />}
               <div className="pointer-events-none absolute inset-x-0 bottom-8 z-30 flex justify-center px-3 md:bottom-auto md:top-3">
@@ -1741,12 +1875,12 @@ export function Studio({ user, initial }: { user: PublicUser | null; initial: Pr
             </div>
           )}
 
-          {!im.open && !stale && !!preview?.buildings.length && settings.layers.buildings && tab !== "plan" && tab !== "sun" && !(tab === "analysis" && !analysisMap) && !activeSec && mode === "idle" && (
+          {!im.open && !stale && !!preview?.buildings.length && settings.layers.buildings && tab !== "plan" && tab !== "sun" && tab !== "massing" && !(tab === "analysis" && !analysisMap) && !activeSec && mode === "idle" && (
             <div className="pointer-events-none absolute inset-x-3 bottom-8 z-10 flex justify-center">
               <BuildingBar mode={buildingMode} setMode={setBuildingMode} hidden={buildingHidden} setHidden={setBuildingHidden} counts={buildingCounts} />
             </div>
           )}
-          {selInfo && tab !== "plan" && tab !== "sun" && !(tab === "analysis" && !analysisMap) && (
+          {selInfo && tab !== "plan" && tab !== "sun" && tab !== "massing" && !(tab === "analysis" && !analysisMap) && (
             <div className="pointer-events-none absolute bottom-24 right-14 top-3 z-20 flex items-start max-sm:inset-x-3 max-sm:right-3">
               <BuildingCard key={selInfo.id} info={selInfo} edit={settings.buildings.edits[selInfo.id]}
                 onEdit={(e) => editBuilding(selInfo.id, e)} onReset={() => editBuilding(selInfo.id, null)} onClose={() => setSelBuilding(null)} />

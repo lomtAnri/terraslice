@@ -31,7 +31,9 @@ const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // PGlite ships WebAssembly and data files that must be loaded from node_modules at runtime
-  serverExternalPackages: ["@electric-sql/pglite"],
+  // rhino3dm (Rhino .3dm export) loads its WebAssembly from its own folder at runtime too
+  serverExternalPackages: ["@electric-sql/pglite", "rhino3dm"],
+  outputFileTracingIncludes: { "/api/massing/3dm": ["./node_modules/rhino3dm/rhino3dm.js", "./node_modules/rhino3dm/rhino3dm.wasm", "./node_modules/rhino3dm/package.json"] },
   reactStrictMode: true,
   turbopack: {
     rules: {
@@ -63,6 +65,15 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           // HTTPS only, for two years, once served over HTTPS in production (ignored by browsers on http://localhost)
           ...(isProd && process.env.INSECURE_COOKIES !== "1" ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
+        ],
+      },
+      {
+        // shared massing links are private to whoever holds them: never indexed, cached or sent on
+        source: "/share/:token*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store" },
         ],
       },
     ];

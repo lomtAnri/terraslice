@@ -61,6 +61,8 @@ export interface IfcInput {
   buildings: IfcBuilding[];
   /** closed triangle meshes, one per bridge (deck and piers) */
   bridges?: { name?: string; mesh: Mesh }[];
+  /** proposed massing volumes: extruded footprints (flat to the eaves) */
+  proposed?: IfcBuilding[];
   crs: { epsg: number; name: string; zone: string };
   map: { eastings: number; northings: number; xAxisAbscissa: number; xAxisOrdinate: number; scale: number };
   timestamp?: Date;
@@ -125,7 +127,7 @@ export function buildIfc(inp: IfcInput, rand: () => number = Math.random): strin
     elements.push(add(`IFCBUILDINGELEMENTPROXY(${guid()},$,${ifcString(br.name || "Bridge")},$,'Bridge',${elementPlacement},${pds},$,.NOTDEFINED.)`));
   }
 
-  for (const b of inp.buildings) {
+  for (const [b, proposed] of [...inp.buildings.map((x) => [x, false] as const), ...(inp.proposed ?? []).map((x) => [x, true] as const)]) {
     if (!b.rings.length || b.rings[0].length < 3 || !(b.z1 > b.z0)) continue;
     const curve = (r: XY[]) => {
       const pts = r.map(([x, y]) => `(${ifcReal(x)},${ifcReal(y)})`);
@@ -143,7 +145,7 @@ export function buildIfc(inp: IfcInput, rand: () => number = Math.random): strin
     const solid = add(`IFCEXTRUDEDAREASOLID(${profile},${pos},${zDir},${ifcReal(b.z1 - b.z0)})`);
     const rep = add(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solid}))`);
     const pds = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${rep}))`);
-    elements.push(add(`IFCBUILDINGELEMENTPROXY(${guid()},$,${ifcString(b.name || "Context building")},$,'Context building',${elementPlacement},${pds},$,.NOTDEFINED.)`));
+    elements.push(add(`IFCBUILDINGELEMENTPROXY(${guid()},$,${ifcString(b.name || (proposed ? "Proposed volume" : "Context building"))},$,${proposed ? "'Proposed massing'" : "'Context building'"},${elementPlacement},${pds},$,.NOTDEFINED.)`));
   }
 
   if (elements.length) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid()},$,'Site elements',$,(${elements.join(",")}),${site})`);

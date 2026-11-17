@@ -14,6 +14,9 @@ import { sceneToDxf2d, sceneToDxf3d } from "./plan-dxf";
 import { sectionToDxf, sectionToPdf, sectionToSvg } from "./section-export";
 import { ATTRIBUTION } from "./style";
 import { sceneToSvg } from "./svg";
+import { emptyMesh, type Mesh } from "../geo/mesh";
+import { activeScenario, USE_LABEL } from "../massing/model";
+import { exportVolumes, volumeMesh, type ExportVolume } from "../massing/geo";
 
 export interface ExportFile { name: string; mime: string; data: Uint8Array }
 
@@ -70,15 +73,27 @@ export async function exportScene(ctx: ExportContext, formats: ExportFormat[]): 
     files.push({ name: `${base}${suffix}.${ext}`, mime: MIME[ext] ?? "application/octet-stream", data: typeof data === "string" ? strToU8(data) : data });
   const w = scene.bounds.maxX - scene.bounds.minX, h = scene.bounds.maxY - scene.bounds.minY;
   const sheet = { paper: s.output.paper, orientation: s.output.orientation, scale: s.output.scale, boundary: s.layers.boundary };
+  // the proposed massing of the active scenario, on layers of its own in every model format
+  const proposed = exportVolumes(s, proj, ctx.heightAt);
+  const pitch = activeScenario(s.massing).assumptions.roofPitch;
+  /** proposed volumes as one mesh: terrain exaggeration applies to the ground they stand on, not to them */
+  const proposedMesh = (ex: number, sx = 0, sy = 0): Mesh => {
+    const m = emptyMesh();
+    for (const v of proposed) {
+      const sink = v.base > 0 ? 0 : 1;
+      volumeMesh(v.ring.map(([x, y]) => [x - sx, y - sy] as [number, number]), v.ground * ex + v.base - sink, v.height + sink, v.roof, pitch, m);
+    }
+    return m;
+  };
 
   for (const f of formats) {
     const terrainOn = s.layers.terrain;
     if (f === "dxf2d") {
-      put("_plan", "dxf", sceneToDxf2d(scene, { toOut, boundary: s.layers.boundary, comment: headerLines(ctx, "2D plan").join("\n") }));
+      put("_plan", "dxf", sceneToDxf2d(scene, { toOut, boundary: s.layers.boundary, comment: headerLines(ctx, "2D plan").join("\n"), massing: proposed.map((v) => v.ring) }));
     } else if (f === "dxf3d") {
       const g = terrainOn ? terrainGrid(TERRAIN_CAP.dxf3d!) : null;
       const m = buildModel(scene, g, { exaggeration: s.terrain.exaggeration, baseThickness: 0, solid: false, origin: "local-center", buildings: s.layers.buildings, terrain: terrainOn, trees: s.layers.trees || s.layers.woodTrees, maxTrees: 1500 });
-      put("_3d", "dxf", sceneToDxf3d(scene, { terrain: m.terrain, buildings: m.buildings, trees: m.trees, bridges: m.bridges, shift: m.originShift, exaggeration: s.terrain.exaggeration }, g, { toOut, boundary: s.layers.boundary, comment: headerLines(ctx, "3D model").join("\n") }));
+      put("_3d", "dxf", sceneToDxf3d(scene, { terrain: m.terrain, buildings: m.buildings, trees: m.trees, bridges: m.bridges, massing: proposedMesh(s.terrain.exaggeration, m.originShift[0], m.originShift[1]), shift: m.originShift, exaggeration: s.terrain.exaggeration }, g, { toOut, boundary: s.layers.boundary, comment: headerLines(ctx, "3D model").join("\n") }));
     } else if (f === "svg") {
       const { svg } = sceneToSvg(scene, { ...sheet, titleBlock: false, title: ctx.title, crs: crsLabel(ctx) });
       put("_plan", "svg", svg);
@@ -97,12 +112,13 @@ export async function exportScene(ctx: ExportContext, formats: ExportFormat[]): 
       const solid = f === "stl";
       const g = terrainOn ? terrainGrid(TERRAIN_CAP[f]!) : null;
       const m = buildModel(scene, g, { exaggeration: s.terrain.exaggeration, baseThickness: s.terrain.baseThickness, solid, origin: "local-sw", buildings: s.layers.buildings, terrain: terrainOn, trees: s.layers.trees || s.layers.woodTrees });
-      if (!m.terrain && !m.buildings.indices.length && !m.trees.indices.length && !m.bridges.indices.length) throw new Error("Turn on terrain, buildings or trees to export a 3D model.");
+      const pm = proposedMesh(s.terrain.exaggeration, m.originShift[0], m.originShift[1]);
+      if (!m.terrain && !m.buildings.indices.length && !m.trees.indices.length && !m.bridges.indices.length && !pm.indices.length) throw new Error("Turn on terrain, buildings or trees to export a 3D model.");
       if (solid) {
-        put("_model", "stl", meshesToStl([m.terrain, m.buildings, m.trees, m.bridges].filter((x): x is NonNullable<typeof x> => !!x && x.indices.length > 0), { printWidthMm: s.output.printWidthMm, widthM: w, heightM: h, zFloor: m.minZ }));
+        put("_model", "stl", meshesToStl([m.terrain, m.buildings, m.trees, m.bridges, pm].filter((x): x is NonNullable<typeof x> => !!x && x.indices.length > 0), { printWidthMm: s.output.printWidthMm, widthM: w, heightM: h, zFloor: m.minZ }));
       } else {
         put("_model", "obj", meshesToObj(
-          [{ name: "terrain", mesh: m.terrain ?? { positions: [], indices: [] } }, { name: "buildings", mesh: m.buildings }, { name: "trees", mesh: m.trees }, { name: "bridges", mesh: m.bridges }],
+          [{ name: "terrain", mesh: m.terrain ?? { positions: [], indices: [] } }, { name: "buildings", mesh: m.buildings }, { name: "trees", mesh: m.trees }, { name: "bridges", mesh: m.bridges }, { name: "proposed_massing", mesh: pm }],
           { upAxis: s.output.upAxis, header: [...headerLines(ctx, "3D model"), `Local coordinates: origin at the south-west corner, ${s.output.upAxis.toUpperCase()} up, metres`] },
         ));
       }
@@ -118,13 +134,26 @@ export async function exportScene(ctx: ExportContext, formats: ExportFormat[]): 
       put("_site", "ifc", buildIfc({
         projectName: ctx.title, siteName: ctx.title, latitude: c[1], longitude: c[0], elevation: 0,
         terrain: m.terrain, buildings, bridges: ifcBridges(scene),
+        proposed: proposed.map((v) => ({ name: `${v.name} (${USE_LABEL[v.use]}, ${v.floors} floor${v.floors === 1 ? "" : "s"})`, rings: [v.ring.map(([x, y]) => [x - sx, y - sy] as [number, number])], z0: v.ground + v.base, z1: v.ground + v.base + v.height })),
         crs: { epsg: proj.utm.epsg, name: proj.utm.name, zone: `${proj.utm.zone}${proj.utm.south ? "S" : "N"}` }, map: mc, timestamp: ctx.now,
       }));
     } else if (f === "geojson") {
-      put("_layers", "geojson", JSON.stringify(sceneToGeoJson(scene, proj, ctx.title)));
+      const gj = sceneToGeoJson(scene, proj, ctx.title);
+      gj.features.push(...proposedGeoJson(proposed));
+      put("_layers", "geojson", JSON.stringify(gj));
     }
   }
   return files;
+}
+
+/** Proposed volumes as GeoJSON features (WGS 84) with their use, floors and heights. */
+function proposedGeoJson(vols: ExportVolume[]) {
+  const r7 = (v: number) => Math.round(v * 1e7) / 1e7, r2 = (v: number) => Math.round(v * 100) / 100;
+  return vols.map((v) => ({
+    type: "Feature" as const,
+    properties: { layer: "proposed_massing", name: v.name, use: v.use, floors: v.floors, ground_m: r2(v.ground), base_m: r2(v.base), height_m: r2(v.height), top_m: r2(v.ground + v.base + v.height) },
+    geometry: { type: "Polygon" as const, coordinates: [[...v.ll, v.ll[0]].map(([a, b]) => [r7(a), r7(b)])] },
+  }));
 }
 
 /** One closed mesh per bridge for IFC: true heights, origin at the south-west corner like the rest of the model. */
@@ -156,7 +185,8 @@ export function readme(ctx: ExportContext, files: ExportFile[]): ExportFile {
     ...files.map((f) => `  ${f.name}`),
     "",
     "Layers (CAD layer names): AREA_BOUNDARY, CONTOUR_MINOR, CONTOUR_INDEX, CONTOUR_LABELS, BUILDINGS, ROADS_MAJOR, ROADS_MINOR, PATHS,",
-    "RAILWAYS, WATERWAYS, WATER, VEGETATION, TREES, TERRAIN, BUILDINGS_3D, TREES_3D, BRIDGES_3D.",
+    "RAILWAYS, WATERWAYS, WATER, VEGETATION, TREES, TERRAIN, BUILDINGS_3D, TREES_3D, BRIDGES_3D,",
+    "PROPOSED_MASSING and PROPOSED_MASSING_3D (the active massing scenario; \"proposed_massing\" in OBJ and GeoJSON, 'Proposed massing' objects in IFC).",
     "",
     "3D models (STL, OBJ, IFC) use local coordinates with the origin at the south-west corner of the area;",
     "the IFC file carries an IfcMapConversion to " + `${ctx.proj.utm.name} (EPSG:${ctx.proj.utm.epsg}).`,

@@ -375,8 +375,8 @@ function SelectionSection({ plan, els, onCommit, actions, onTool }: { plan: Plan
           <Row label="Name or number">
             <input aria-label="Building name or number" defaultValue={first.text ?? ""} key={`bn-${first.id}-${first.text}`} placeholder="e.g. Block A" onBlur={(e) => { const v = e.target.value.trim().slice(0, 60); if (v !== (first.text ?? "")) style({ text: v || undefined }); }} className={cn(smallInput, "w-32 text-left font-sans")} />
           </Row>
-          <NumberRow label="Floors" unit="" value={first.floors ?? 0} min={0} onChange={(v) => { const f = Math.round(v); style(f > 0 ? { floors: Math.min(300, f), height: Math.round(Math.min(300, f) * 3 * 10) / 10 } : { floors: undefined }); }} />
-          <p className="-mt-1 mb-1 text-right text-[11px] text-muted">Floors set the height at 3 m each</p>
+          <NumberRow label="Floors" unit="" value={first.floors ?? 0} min={0} onChange={(v) => { const f = Math.round(v); style(f > 0 ? { floors: Math.min(300, f), height: Math.round(Math.min(300, f) * (first.ftf ?? 3) * 100) / 100 } : { floors: undefined }); }} />
+          <p className="-mt-1 mb-1 text-right text-[11px] text-muted">Floors set the height at {first.ftf ?? 3} m each · more in the Massing tab</p>
         </>
       )}
       {hatchable && (

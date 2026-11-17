@@ -1,6 +1,7 @@
 import { buildingEditSchema, cleanEdits, MAX_BUILDING_EDITS } from "./geo/building-style";
 import { z } from "zod";
 import { DEFAULT_PLAN, normalizePlan, planSchema } from "./plan/model";
+import { DEFAULT_MASSING, massingSchema, normalizeMassing } from "./massing/model";
 
 export const MAX_AREA_KM2 = 150;
 export const MAX_SIDE_M = 15_000;
@@ -61,6 +62,10 @@ export const layersSchema = z.object({
 });
 export type Layers = z.infer<typeof layersSchema>;
 
+/** What an imported file is used for as a context layer (named by the user; TOPOLUMA does not supply these datasets). */
+export const CONTEXT_KINDS = ["context", "boundary", "zoning", "flood", "noise", "restricted", "utilities", "heritage", "other"] as const;
+export type ContextKind = (typeof CONTEXT_KINDS)[number];
+
 /** Imported files kept with a project, and the stored size of each. */
 export const MAX_IMPORTS = 20;
 /** files a project can keep: imported files plus pictures placed in the plan */
@@ -92,6 +97,12 @@ export const importMetaSchema = z.object({
   hidden: z.array(z.string().max(255)).max(1000),
   colors: z.record(z.string().max(255), z.string().regex(/^#[0-9a-fA-F]{6}$/)),
   onDiagrams: z.boolean(),
+  /** what the file shows as a context layer (flood zones, noise, zoning…), and where it came from — as the user describes it */
+  layerKind: z.enum(CONTEXT_KINDS).optional(),
+  source: z.string().max(200).optional(),
+  /** the date of the data (YYYY-MM-DD, or a year) */
+  dataDate: z.string().max(20).optional(),
+  attribution: z.string().max(300).optional(),
 });
 export type ImportMeta = z.infer<typeof importMetaSchema>;
 
@@ -164,6 +175,8 @@ export const settingsSchema = z.object({
   imports: z.array(importMetaSchema).max(MAX_IMPORTS),
   /** the site plan drawn in the Plan tab */
   plan: planSchema,
+  /** massing scenarios, feasibility assumptions and site rules (the Massing tab, see lib/massing) */
+  massing: massingSchema,
   /** site analysis diagrams in a circle around the centre */
   analysis: z.object({
     kind: z.enum(DIAGRAM_KINDS),
@@ -257,6 +270,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   imports: [],
   plan: DEFAULT_PLAN,
+  massing: DEFAULT_MASSING,
   analysis: {
     kind: "figure", shape: "circle", radius: null, walkSpeed: 4.8, walkMinutes: null,
     shadowDate: null, shadowTime: "noon", shadowExtra: true, sunPeriod: "day", sunMin: 2, sunTrees: true, sketchView: "sw", windSeason: "year",
@@ -307,6 +321,7 @@ export function normalizeSettings(input: unknown): Settings {
     // one broken entry should not reset everything else
     imports: (Array.isArray(src.imports) ? src.imports : []).flatMap((m) => { const r = importMetaSchema.safeParse(m); return r.success ? [r.data] : []; }).slice(0, MAX_IMPORTS),
     plan: normalizePlan(src.plan),
+    massing: normalizeMassing(src.massing),
   };
   const r = settingsSchema.safeParse(merged);
   return r.success ? r.data : DEFAULT_SETTINGS;

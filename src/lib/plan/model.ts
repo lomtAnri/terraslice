@@ -26,6 +26,15 @@ export type Material = (typeof MATERIALS)[number];
 export const TREE_KINDS = ["broadleaf", "round", "conifer", "blossom"] as const;
 export type TreeKind = (typeof TREE_KINDS)[number];
 export const ROOFS = ["hip", "flat"] as const;
+/** what a building volume is used for (massing and feasibility, see lib/massing) */
+export const USES = ["residential", "office", "retail", "hotel", "mixed", "parking", "other"] as const;
+export type Use = (typeof USES)[number];
+/** parametric building types the massing tools generate (see lib/massing/typology.ts) */
+export const TYPOLOGIES = ["tower", "lamella", "perimeter", "urban", "rowhouses", "villa", "residential", "mixeduse"] as const;
+export type TypologyKind = (typeof TYPOLOGIES)[number];
+/** user-drawn planning zones: no building at all, protected (keep clear), or a lower height limit */
+export const ZONES = ["nobuild", "protected", "height"] as const;
+export type ZoneKind = (typeof ZONES)[number];
 export type PlanKind = (typeof PLAN_KINDS)[number];
 export const DASHES = ["solid", "dash", "dot"] as const;
 export type Dash = (typeof DASHES)[number];
@@ -63,8 +72,8 @@ export const planElementSchema = z.object({
   size: z.number().min(0.01).max(1000).optional(),
   /** text rotation, degrees anticlockwise */
   angle: z.number().min(-360).max(360).optional(),
-  /** a closed shape that is a building: drawn with a roof and a shadow */
-  role: z.enum(["building"]).optional(),
+  /** a closed shape that is a building (drawn with a roof and a shadow) or a planning zone drawn by the user */
+  role: z.enum(["building", "zone"]).optional(),
   /** a closed shape's ground finish */
   material: z.enum(MATERIALS).optional(),
   /** building or tree height (m), for shadows */
@@ -103,6 +112,18 @@ export const planElementSchema = z.object({
   symbol: z.enum(SYMBOLS).optional(),
   /** elements with the same group are selected and moved together */
   group: id.optional(),
+  /** a building volume: its use, floor-to-floor height (m) and how high above the ground it starts (m, for a volume stacked on another) */
+  use: z.enum(USES).optional(),
+  ftf: z.number().min(2).max(12).optional(),
+  base: z.number().min(0).max(1000).optional(),
+  /** a mixed-use volume: how many of its lowest floors are not residential (shops, offices) */
+  groundFloors: z.number().int().min(0).max(300).optional(),
+  /** a volume made by a typology: its kind, parameters and which part of it this is (kept until converted to a custom building) */
+  typo: z.object({ kind: z.enum(TYPOLOGIES), params: z.record(z.string().max(20), z.number().refine(Number.isFinite)).refine((o) => Object.keys(o).length <= 24), part: z.number().int().min(0).max(500) }).optional(),
+  /** cannot be selected or changed on the drawing; kept in every scenario */
+  locked: z.boolean().optional(),
+  /** a planning zone: what it restricts (its height limit for "height" is `height`) */
+  zone: z.enum(ZONES).optional(),
   stroke: color.nullable(),
   /** line weight on paper (mm) */
   width: z.number().min(0).max(10),

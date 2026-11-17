@@ -9,6 +9,8 @@ export interface PlanDxfOptions {
   toOut: (x: number, y: number) => XY;
   boundary: boolean;
   comment: string;
+  /** outlines of proposed massing volumes (local metres), on a layer of their own */
+  massing?: XY[][];
 }
 
 function layerFor(w: DxfWriter, key: StyleKey) {
@@ -42,6 +44,7 @@ export function sceneToDxf2d(scene: Scene, o: PlanDxfOptions): string {
   for (const bl of scene.buildings) { const L = layerFor(w, "buildings"); for (const r of bl.rings) w.polyline(L, T(r), true); }
   for (const t of scene.trees) w.circle(layerFor(w, "trees"), o.toOut(t.x, t.y), Math.max(1.5, Math.min(6, t.height * 0.35)));
   if (o.boundary) w.polyline(layerFor(w, "boundary"), T([[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]]), true);
+  for (const r of o.massing ?? []) w.polyline(layerFor(w, "massing"), T(r), true);
   return w.toString(o.comment);
 }
 
@@ -65,7 +68,7 @@ export function densify(pts: XY[], step: number): XY[] {
  */
 export function sceneToDxf3d(
   scene: Scene,
-  model: { terrain: Mesh | null; buildings: Mesh; trees?: Mesh; bridges?: Mesh; shift: [number, number]; exaggeration: number },
+  model: { terrain: Mesh | null; buildings: Mesh; trees?: Mesh; bridges?: Mesh; massing?: Mesh; shift: [number, number]; exaggeration: number },
   grid: TerrainGrid | null,
   o: PlanDxfOptions,
 ): string {
@@ -79,6 +82,7 @@ export function sceneToDxf3d(
   if (model.buildings.indices.length) w.mesh(layerFor(w, "buildings3d"), model.buildings, fromMesh);
   if (model.trees?.indices.length) w.mesh(layerFor(w, "trees3d"), model.trees, fromMesh);
   if (model.bridges?.indices.length) w.mesh(layerFor(w, "bridges3d"), model.bridges, fromMesh);
+  if (model.massing?.indices.length) w.mesh(layerFor(w, "massing3d"), model.massing, fromMesh);
   for (const c of scene.contours) {
     const z = c.elev * ex;
     w.polyline3d(layerFor(w, c.index ? "contourIndex" : "contourMinor"), c.pts.map(([x, y]) => out3(x, y, z) as [number, number, number]), c.closed);

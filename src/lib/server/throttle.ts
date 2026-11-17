@@ -22,6 +22,7 @@ export const LIMITS: Record<string, Limit> = {
   landcover: { max: 40, windowMs: 10 * 60_000 },
   wind: { max: 30, windowMs: 10 * 60_000 },
   geocode: { max: 300, windowMs: 10 * 60_000 },
+  rhino: { max: 30, windowMs: 10 * 60_000 },
 };
 
 function scaled(l: Limit): Limit {
