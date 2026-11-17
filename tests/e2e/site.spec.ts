@@ -146,16 +146,30 @@ test.describe("marketing site", () => {
     expect(og.headers()["content-type"]).toContain("image/png");
     const icon = await request.get("/icon.svg");
     expect(icon.ok()).toBeTruthy();
-    // Google shows the favicon in results: it needs a square icon at a multiple of 48 px, linked from the home page.
-    const favicon = await request.get("/favicon.ico");
-    expect(favicon.ok()).toBeTruthy();
-    expect(favicon.headers()["content-type"]).toContain("image/x-icon");
-    const png = await request.get("/icon1.png");
-    expect(png.ok()).toBeTruthy();
-    expect(png.headers()["content-type"]).toContain("image/png");
+    // Google shows the favicon in results: a square ICO or PNG (not SVG), 48 px or larger, linked from the home page
+    // at a stable URL that Googlebot-Image may fetch.
+    const icons: [string, string][] = [
+      ["/favicon.ico", "image/x-icon"], ["/favicon-48x48.png", "image/png"], ["/favicon-96x96.png", "image/png"],
+      ["/icon1.png", "image/png"], ["/favicon.svg", "image/svg+xml"], ["/apple-touch-icon.png", "image/png"],
+    ];
+    for (const [url, type] of icons) {
+      const res = await request.get(url);
+      expect(res.status(), url).toBe(200);
+      expect(res.headers()["content-type"], url).toContain(type);
+    }
     const home = await (await request.get("/")).text();
-    expect(home).toMatch(/<link rel="icon" href="\/favicon\.ico[^"]*" sizes="48x48"/);
-    expect(home).toMatch(/<link rel="icon" href="\/icon1\.png[^"]*" sizes="192x192"/);
+    expect(home).toContain('<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon"/>');
+    expect(home).toContain('<link rel="icon" href="/favicon-48x48.png" sizes="48x48" type="image/png"/>');
+    expect(home).toContain('<link rel="icon" href="/favicon-96x96.png" sizes="96x96" type="image/png"/>');
+    expect(home).toContain('<link rel="icon" href="/icon1.png" sizes="192x192" type="image/png"/>');
+    expect(home).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>');
+    expect(home).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" type="image/png"/>');
+    // one set of icons only: no leftover generated icon links with build hashes
+    expect(home.match(/<link rel="(icon|apple-touch-icon)"/g)?.length).toBe(6);
+    // the old generated Apple icon URL still leads to the icon
+    const oldApple = await request.get("/apple-icon", { maxRedirects: 0 });
+    expect(oldApple.status()).toBe(308);
+    expect(oldApple.headers()["location"]).toBe("/apple-touch-icon.png");
     const health = await request.get("/api/health");
     expect(health.ok()).toBeTruthy();
   });
