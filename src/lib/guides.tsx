@@ -288,7 +288,7 @@ export const GUIDES: Guide[] = [
     published: "2026-11-16",
     updated: "2026-11-16",
     minutes: 9,
-    related: ["dem-to-dxf-contours", "choosing-contour-interval", "3d-print-terrain-model-stl"],
+    related: ["topographic-data-for-a-site", "dem-to-dxf-contours", "choosing-contour-interval"],
     body: (
       <>
         <p>Every contour, terrain mesh and slope map starts from a digital elevation model (DEM): a grid of heights. Several good ones are free, but they differ in resolution, coverage, licence, and in what they actually measure. This guide compares the main free datasets and helps you pick one for a site. Facts were checked against each provider&apos;s own documentation in November 2026.</p>
@@ -344,6 +344,72 @@ export const GUIDES: Guide[] = [
 
         <h2 id="topoluma">How TOPOLUMA chooses</h2>
         <p>You do not need to download or merge tiles to use this data. TOPOLUMA reads terrain from <a href="https://mapterhorn.com" target="_blank" rel="noopener">Mapterhorn</a>, an open project that combines Copernicus GLO-30 worldwide with open national elevation models where they exist, and serves the best one for each place. The <A href="/data-sources">data sources page</A> lists the sources and their credits, and every export says which data was used. Draw an area in the <A href="/studio">studio</A> to get contours, a 3D model or slope diagrams from it; the <A href="/guides/dem-to-dxf-contours">DEM to DXF guide</A> covers doing the conversion yourself in QGIS.</p>
+      </>
+    ),
+  },
+  {
+    slug: "topographic-data-for-a-site",
+    title: "How to get topographic data for a site: survey, lidar or open data",
+    short: "Topographic data for a site",
+    description: "Where architects, landscape designers and engineers get the topography of a site at each stage of a project: a measured survey, national lidar, municipal contours or a global elevation model, what each one is good enough for, and how to check what you receive.",
+    published: "2026-11-18",
+    updated: "2026-11-18",
+    minutes: 9,
+    related: ["free-dem-elevation-data-sources", "choosing-contour-interval", "export-contour-lines-to-dxf"],
+    body: (
+      <>
+        <p>&quot;Topographic data&quot; can mean three different things: a measured survey with spot levels, a set of contour lines, or a terrain model you can cut sections through. Which one you need depends on the stage of the project, and getting the wrong one is either expensive (a survey commissioned before the client has committed) or risky (a building set out from a 30 m satellite model). This guide goes through the usual sources in the order a project meets them.</p>
+
+        <h2 id="stages">What each stage needs</h2>
+        <table>
+          <thead><tr><th>Stage</th><th>The question</th><th>Usually enough</th></tr></thead>
+          <tbody>
+            <tr><td>Site selection and feasibility</td><td>Is the site flat, sloping or steep, and which way does it face?</td><td>A global or national elevation model, as contours, slope maps and a few sections</td></tr>
+            <tr><td>Concept design</td><td>Where do the building, access and garden sit on the slope?</td><td>National lidar where it exists; otherwise a global model, checked on a site visit</td></tr>
+            <tr><td>Design development and permit</td><td>What are the levels at the boundary, the trees, the neighbours&apos; thresholds?</td><td>A measured topographic survey</td></tr>
+            <tr><td>Construction</td><td>Where exactly does each corner and level go?</td><td>The survey, with setting-out by a surveyor</td></tr>
+          </tbody>
+        </table>
+        <p>The rest of this guide is about where each kind of data comes from. The short version: use open data to decide, and a survey to build.</p>
+
+        <h2 id="survey">1. A measured topographic survey</h2>
+        <p>A land surveyor measures the site with a total station, GNSS receivers and, increasingly, drone photogrammetry or laser scanning, and draws the result: spot levels, contours, boundaries, buildings, kerbs, walls, trees, and often the covers of underground services. It is the only source that shows small features such as steps, retaining walls and the levels at a neighbour&apos;s door, and it is what planning authorities and contractors expect.</p>
+        <p>When you commission one, agree in writing:</p>
+        <ul>
+          <li><strong>The coordinate system and height datum</strong>, ideally the national grid and the national height system, so the survey lines up with cadastral plans and other data.</li>
+          <li><strong>The extent</strong>: a strip beyond the boundary is often worth more than it costs, because neighbouring levels and trees decide a lot.</li>
+          <li><strong>The content</strong>: trees with trunk position, canopy spread and species where it matters; threshold and floor levels of neighbouring buildings; road and kerb levels at the access.</li>
+          <li><strong>The format</strong>: DWG or DXF with named layers, contours as polylines at their heights, and a PDF that states the datum.</li>
+        </ul>
+
+        <h2 id="lidar">2. National and regional lidar</h2>
+        <p>Many countries now publish airborne lidar surveys openly, usually as a bare-ground terrain model (DTM) on a grid of about 0.5 to 2 m, often with a surface model (DSM) and the point cloud as well. In the United States, USGS 3DEP covers much of the country; across Europe, national mapping agencies such as Switzerland&apos;s swisstopo and England&apos;s Environment Agency publish theirs. The <A href="/guides/free-dem-elevation-data-sources">guide to free DEM data</A> compares the main datasets and their licences.</p>
+        <p>Lidar is the best data you can get without paying for a survey, and for concept design on an open site it is often enough. It is still a model: it smooths small steps, misses what lies under dense vegetation in places, and was flown on a date that may be years before any recent earthworks. The files come as GeoTIFF or ASCII grids, or LAS/LAZ point clouds, which need a GIS such as QGIS to turn into contours.</p>
+
+        <h2 id="municipal">3. City, cadastral and planning portals</h2>
+        <p>Before downloading anything global, check what the local authority publishes. Many city and regional GIS portals offer contours, spot heights, building outlines and street levels, sometimes as DXF. Cadastral registries publish parcel plans in the national coordinate system: in Georgia, for example, the Public Registry&apos;s cadastral drawings come as DXF in UTM. These are rarely complete topography, but they are local, often more detailed than a global model, and they tell you which coordinate system everyone else uses.</p>
+
+        <h2 id="global">4. Global elevation models</h2>
+        <p>Where nothing local is open, global models cover every site on land. The usual first choice is Copernicus GLO-30, with a grid of about 30 m. It is free and consistent everywhere, which makes it ideal for comparing sites and for the first look at a slope. Its limits follow from the grid and from what it measures: a 30 m cell cannot show a terrace or a ditch, and as a surface model it reads the tops of trees and buildings in places, so in a wood or a town the &quot;ground&quot; can sit several metres too high. Treat it as the shape of the land, not as levels.</p>
+
+        <h2 id="drawings">5. Turning the data into drawings</h2>
+        <p>Raw elevation data is a grid of numbers, not a drawing. You can convert it yourself in a GIS (the <A href="/guides/dem-to-dxf-contours">DEM to DXF guide</A> shows how in QGIS), or let a tool do the merging and tracing. In the <A href="/studio">TOPOLUMA studio</A> you draw the area and it reads the terrain from Mapterhorn, an open project that serves Copernicus GLO-30 worldwide and finer national models where they are open, so each site gets the best open model available for it without you downloading or merging tiles. From there:</p>
+        <ol>
+          <li>Set the contour interval for your drawing scale (see <A href="/guides/choosing-contour-interval">choosing a contour interval</A>) and generate the preview.</li>
+          <li>Draw <A href="/solutions/elevation-profile-tool">elevation profiles</A> across the slope, and open the slope and aspect diagrams in Analysis.</li>
+          <li>Export contours as DXF at their heights, the terrain as IFC, OBJ or STL, or the profile as CSV. The README in every download states the coordinates, the units and the elevation sources with their licences.</li>
+        </ol>
+
+        <h2 id="check">Checking what you receive</h2>
+        <ul>
+          <li><strong>Compare a few known points.</strong> A benchmark, a surveyed corner or the level of a road junction from an official map will show whether a model is off by centimetres or by metres.</li>
+          <li><strong>Check the height datum.</strong> Heights above the ellipsoid (raw GNSS) and above the geoid (most maps) can differ by tens of metres depending on where you are. Global models are referred to a global geoid model and national data to the national height system, which usually differ by much less, but enough to matter when two sources meet in one drawing.</li>
+          <li><strong>Check the coordinate system.</strong> A survey in the national grid and an export in UTM will not line up until one is transformed. Either ask for the survey in UTM, or bring both into a GIS and reproject (TOPOLUMA&apos;s <A href="/solutions/gis-site-analysis-tool">GIS layers</A> read files in a UTM zone, an EPSG code or a proj4 definition); TOPOLUMA exports in local metres or the site&apos;s UTM zone and states which in the README.</li>
+          <li><strong>Check the date.</strong> A new road, a quarry or a levelled plot may not be in a model flown years ago.</li>
+        </ul>
+
+        <h2 id="summary">In short</h2>
+        <p>For a first answer on any site, anywhere: a global or national elevation model, read as contours, sections and slope maps. For concept design: national lidar where it exists. For anything that will be built or submitted: a measured survey in the national coordinate and height system. Starting from open data saves the survey budget for the moment it is needed, and gives the surveyor a clear brief of what matters on the site.</p>
       </>
     ),
   },

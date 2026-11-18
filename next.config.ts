@@ -45,12 +45,27 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     if (!/^https?:\/\//.test(siteUrl)) return [];
-    return LEGACY_HOSTS.filter((host) => new URL(siteUrl).host !== host).map((host) => ({
+    const legacy = LEGACY_HOSTS.filter((host) => new URL(siteUrl).host !== host).map((host) => ({
       source: "/:path((?!api/|_next/).*)",
       has: [{ type: "host" as const, value: host }],
       destination: `${siteUrl}/:path`,
       permanent: true,
     }));
+    // A page requested over plain HTTP on the real domain goes to the same page over HTTPS. Without
+    // this, http://topoluma.com/ answered 200 and Google indexed it as a second copy of the home page.
+    // Only when the site itself is on HTTPS, so local runs on http://localhost are untouched.
+    const https = siteUrl.startsWith("https://")
+      ? [{
+          source: "/:path*",
+          has: [
+            { type: "header" as const, key: "x-forwarded-proto", value: "http" },
+            { type: "host" as const, value: new URL(siteUrl).hostname },
+          ],
+          destination: `${siteUrl}/:path*`,
+          permanent: true,
+        }]
+      : [];
+    return [...https, ...legacy];
   },
   async headers() {
     return [

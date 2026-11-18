@@ -5,13 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Select } from "@/components/ui/field";
+import { SIGNUP_SOURCE_OTHER_MAX, SIGNUP_SOURCES } from "@/lib/attribution";
 import { api, ApiError } from "@/lib/client/api";
 import { loginSchema, safeNext, signupSchema } from "@/lib/validation";
 
 export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: string }) {
   const router = useRouter();
   const [values, setValues] = useState({ name: "", email: "", password: "" });
+  // optional, self-reported: how the person first heard about TOPOLUMA (sign-up only; no default)
+  const [source, setSource] = useState("");
+  const [sourceOther, setSourceOther] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,7 +32,8 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
     if (busy) return;
     setFormError("");
     const schema = mode === "signup" ? signupSchema : loginSchema;
-    const parsed = schema.safeParse(mode === "signup" ? values : { email: values.email, password: values.password });
+    const answer = source ? { source, ...(source === "other" && sourceOther.trim() ? { sourceOther: sourceOther.trim() } : {}) } : {};
+    const parsed = schema.safeParse(mode === "signup" ? { ...values, ...answer } : { email: values.email, password: values.password });
     if (!parsed.success) {
       const f: Record<string, string> = {};
       for (const i of parsed.error.issues) { const k = String(i.path[0]); if (!f[k]) f[k] = i.message; }
@@ -73,6 +78,21 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
             </div>
           )}
         </Field>
+        {isSignup && (
+          <Field label="How did you first hear about TOPOLUMA?" optional>
+            {(id) => (
+              <Select id={id} name="source" value={source} onChange={(e) => setSource(e.target.value)}>
+                <option value="">Choose an answer</option>
+                {SIGNUP_SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </Select>
+            )}
+          </Field>
+        )}
+        {isSignup && source === "other" && (
+          <Field label="Where?" optional>
+            {(id) => <Input id={id} name="sourceOther" value={sourceOther} maxLength={SIGNUP_SOURCE_OTHER_MAX} onChange={(e) => setSourceOther(e.target.value)} placeholder="A newsletter, a podcast, a talk…" />}
+          </Field>
+        )}
         {!isSignup && (
           <p className="-mt-1 text-right text-sm"><Link href="/forgot-password" className="font-medium text-accent hover:underline">Forgot your password?</Link></p>
         )}

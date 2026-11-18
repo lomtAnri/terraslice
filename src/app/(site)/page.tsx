@@ -13,7 +13,7 @@ import { SITE } from "@/lib/site";
 // the home title names what people search for; the brand line stays in Open Graph and the hero
 export const metadata: Metadata = pageMetadata({
   title: "TOPOLUMA — Contour lines, 3D terrain and site analysis for any site",
-  description: "Draw an area anywhere on Earth and get contours, 3D terrain, buildings, sections and site analysis, ready for CAD, BIM and 3D printing. Free during the beta.",
+  description: "Site analysis software for architects and landscape designers: draw an area anywhere on Earth and get contours, 3D terrain, buildings, sections, analysis diagrams and massing, ready for CAD, BIM and 3D printing. Free during the beta.",
   path: "/",
   absoluteTitle: true,
 });
@@ -30,7 +30,7 @@ const FEATURES = [
   { icon: Layers3, title: "Live 2D and 3D preview", body: "Contours, buildings, roads, water and terrain on the map before you export. Switch to 3D to read the slope of the site." },
   { icon: SlidersHorizontal, title: "Site analysis board", body: "Figure-ground, heights, uses, walking distance, noise, sun, shadow and wind diagrams drawn from the data, with legends and scale bars." },
   { icon: Crosshair, title: "Georeferenced or local", body: "UTM coordinates for surveys and GIS, or a clean local origin for modelling. IFC files carry their map conversion." },
-  { icon: Ruler, title: "Site plan editor", body: "Draw the proposal in metres with CAD precision over the real surroundings, then download a vector sheet or a rendered presentation." },
+  { icon: Ruler, title: "Site plan and massing", body: "Draw the proposal in metres with CAD precision over the real surroundings, test massing against FAR, coverage and height limits, and download a sheet, a report or a 3D model." },
   { icon: Printer, title: "CAD, BIM and 3D print", body: "DXF on named layers, true-scale PDF and SVG, IFC, OBJ and watertight STL. Projects, imports and saved files stay in your account." },
 ];
 
@@ -89,13 +89,13 @@ export default function Home() {
         <div className="mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 md:pt-24 lg:px-8">
           <div className="mx-auto max-w-3xl text-center animate-rise">
             <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted shadow-soft">
-              <span className="size-1.5 rounded-full bg-accent" /> Free during beta · works worldwide
+              <span className="size-1.5 rounded-full bg-accent" /> Free during beta · works worldwide · no account needed to start
             </p>
             <h1 className="mt-6 text-balance text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl lg:text-[68px]">
-              Terrain intelligence for every site.
+              Site analysis, contours and 3D terrain for any site.
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-muted">
-              Draw an area anywhere on Earth. Get contours, terrain, buildings, sections and analysis diagrams — ready for CAD, BIM and the 3D printer in seconds.
+              For architects, landscape designers and planners. Draw an area anywhere on Earth and get contours, terrain, buildings, sections, analysis diagrams and massing figures, ready for AutoCAD, Revit, Rhino and the 3D printer, without hunting through data portals or setting up a GIS.
             </p>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
               <ButtonLink href="/studio" size="lg">Open the studio <ArrowRight className="size-4" /></ButtonLink>

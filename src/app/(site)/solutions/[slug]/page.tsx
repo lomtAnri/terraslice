@@ -17,7 +17,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const s = solutionBySlug((await params).slug);
   if (!s) return {};
-  return pageMetadata({ title: s.title, description: s.description, path: `/solutions/${s.slug}` });
+  return pageMetadata({ title: s.seoTitle ?? s.title, description: s.description, path: `/solutions/${s.slug}` });
 }
 
 export default async function SolutionPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -49,7 +49,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
   return (
     <article className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson({ "@context": "https://schema.org", "@graph": graph }) }} />
-      <Breadcrumbs items={[{ name: "Features", href: "/features" }, { name: s.title, href: path }]} />
+      <Breadcrumbs items={[{ name: "Solutions", href: "/solutions" }, { name: s.title, href: path }]} />
       <h1 className="mt-6 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{s.title}</h1>
       <p className="mt-4 text-lg text-muted">{s.intro}</p>
       <div className="mt-6 flex flex-wrap gap-3">
@@ -114,7 +114,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
         <p className="mt-1.5 text-[15px] text-muted">Search a place, draw the area and generate the preview. TOPOLUMA is free while it is in beta.</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <ButtonLink href="/studio">Open the studio <ArrowRight className="size-4" /></ButtonLink>
-          <ButtonLink href="/features" variant="outline">All features</ButtonLink>
+          <ButtonLink href="/solutions" variant="outline">All solutions</ButtonLink>
         </div>
       </aside>
 

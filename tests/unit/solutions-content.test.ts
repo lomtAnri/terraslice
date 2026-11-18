@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { guideBySlug, GUIDES } from "@/lib/guides";
-import { SOLUTIONS } from "@/lib/solutions";
+import { CLUSTERS, solutionBySlug, SOLUTIONS } from "@/lib/solutions";
 
 describe("solution and guide content", () => {
   it("every guide a solution page links to exists", () => {
@@ -27,6 +27,26 @@ describe("solution and guide content", () => {
     expect(new Set(answers).size).toBe(answers.length);
     const questions = SOLUTIONS.flatMap((s) => (s.faq ?? []).map((f) => f.q));
     expect(new Set(questions).size).toBe(questions.length);
+  });
+
+  it("every solution sits in a hub group, links only to pages that exist and has a title of its own", () => {
+    const groups = new Set(CLUSTERS.map((c) => c.id));
+    for (const s of SOLUTIONS) {
+      expect(groups.has(s.cluster), s.slug).toBe(true);
+      for (const r of s.related ?? []) expect(solutionBySlug(r), `${s.slug} → ${r}`).toBeTruthy();
+      expect(s.related ?? [], s.slug).not.toContain(s.slug);
+    }
+    for (const c of CLUSTERS) expect(SOLUTIONS.some((s) => s.cluster === c.id), c.id).toBe(true);
+    const titles = SOLUTIONS.map((s) => (s.seoTitle ?? s.title).toLowerCase());
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(new Set(SOLUTIONS.map((s) => s.slug)).size).toBe(SOLUTIONS.length);
+  });
+
+  it("every solution page has use cases and at least four questions", () => {
+    for (const s of SOLUTIONS) {
+      expect(s.useCases?.length ?? 0, s.slug).toBeGreaterThanOrEqual(3);
+      expect(s.faq?.length ?? 0, s.slug).toBeGreaterThanOrEqual(4);
+    }
   });
 
   it("guide slugs are unique and dated", () => {

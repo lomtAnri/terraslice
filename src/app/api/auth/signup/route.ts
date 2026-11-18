@@ -6,7 +6,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { assertNotLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { createSession, toPublic } from "@/lib/auth/session";
 import { clientIp, HttpError, json, readJson, route } from "@/lib/server/http";
-import { signupSchema } from "@/lib/validation";
+import { signupAttribution, signupSchema } from "@/lib/validation";
 
 export const POST = route(async (req) => {
   const body = await readJson(req, signupSchema);
@@ -19,7 +19,8 @@ export const POST = route(async (req) => {
   const passwordHash = await hashPassword(body.password);
   let user;
   try {
-    [user] = await db().insert(schema.users).values({ email: body.email, name: body.name, passwordHash }).returning();
+    // the optional "how did you hear about us" answer is stored with the account, or null when skipped
+    [user] = await db().insert(schema.users).values({ email: body.email, name: body.name, passwordHash, ...signupAttribution(body) }).returning();
   } catch (e) {
     if (e && typeof e === "object" && "code" in e && (e as { code?: string }).code === "23505")
       throw new HttpError(409, "An account with this email already exists. Sign in instead.", { email: "An account with this email already exists" });

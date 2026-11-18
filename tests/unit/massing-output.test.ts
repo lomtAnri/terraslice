@@ -124,6 +124,8 @@ describe("Rhino export", () => {
     const bytes = build3dm(rh, { title: "Test", roofPitch: 30, parcel: parcelRing, zones: [{ ring: zone.pts, label: "Stream buffer" }], notes: "test", volumes: vols.map((v) => ({ name: v.name, use: v.use, ring: v.ring, z0: v.base, height: v.height, roof: v.roof, floors: v.floors })) });
     // the file starts with the openNURBS signature
     expect(new TextDecoder().decode(bytes.slice(0, 24))).toContain("3D Geometry File Format");
+    // version 7, so Rhino 7 opens it as well as Rhino 8
+    expect(new TextDecoder().decode(bytes.slice(24, 32)).trim()).toBe("70");
     const doc = rh.File3dm.fromByteArray(bytes);
     const objects = doc.objects();
     expect(objects.count).toBe(5);

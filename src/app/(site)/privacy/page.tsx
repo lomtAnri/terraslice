@@ -6,13 +6,16 @@ export const metadata: Metadata = pageMetadata({ title: "Privacy", description: 
 
 export default function PrivacyPage() {
   return (
-    <Prose title="Privacy" intro="TOPOLUMA keeps as little about you as it can. This page explains what is stored, why, and how to remove it." updated="14 November 2026">
+    <Prose title="Privacy" intro="TOPOLUMA keeps as little about you as it can. This page explains what is stored, why, and how to remove it." updated="18 November 2026">
       <h2>What we store</h2>
       <ul>
         <li><strong>Account:</strong> your name, email address and a salted scrypt hash of your password. We never store the password itself.</li>
+        <li><strong>How you found us (optional):</strong> if you answer “How did you first hear about TOPOLUMA?” when creating an account, we store your choice from the list, and the few words you type if you choose “Other”, with your account. It is asked once, only at sign-up, and you can leave it empty. We use this optional answer to understand how people discover TOPOLUMA. We review selected channels as totals. If you choose ‘Other,’ we may also review your short response separately for this purpose. It is not used for advertising, profiling or tracking, and it is deleted with your account.</li>
         <li><strong>Sessions:</strong> a hashed session token, its expiry date and your browser’s user-agent, so you can sign out of other devices.</li>
         <li><strong>Projects:</strong> the areas, settings and sections you save, and the place name of each area.</li>
-        <li><strong>Export history:</strong> file names, formats, sizes and dates of exports from your account. The files themselves are created in your browser and are never uploaded.</li>
+        <li><strong>Export history:</strong> file names, formats, sizes and dates of exports from your account. Exports are created in your browser; a file is uploaded only when you choose to save it (below).</li>
+        <li><strong>Saved files:</strong> exports you choose to save to your files are stored in our cloud file storage until you delete them or your account.</li>
+        <li><strong>Share links:</strong> when you make a read-only link to a massing view, we store what you chose to show (the volumes, figures and rules, and the place name if included), a hash of the link’s token, its expiry and how often it was opened. The link stops working when you revoke it, when it expires or when the project is deleted.</li>
         <li><strong>Security records:</strong> failed sign-in attempts (email or network address and time) for up to two days, to stop password guessing.</li>
         <li><strong>Email links:</strong> when you ask for a password reset or confirm your address, a one-time link is emailed to you. We store only a hash of the link’s token, the address it was sent to, its expiry (30 minutes for resets, 24 hours for confirming a new address, 48 hours for confirmation) and when it was used.</li>
         <li><strong>Sessions:</strong> for each device where you are signed in, a hash of the session token, when you signed in, when the session expires and the browser’s user-agent string, so you can recognise and sign out devices on your account page.</li>
@@ -34,7 +37,7 @@ export default function PrivacyPage() {
       <h2>Third-party services</h2>
       <p>To show maps and terrain, your browser loads tiles directly from OpenFreeMap, Esri, EOX, NASA, USGS and OpenAerialMap (satellite views), Mapterhorn and Terrain Tiles on AWS, which see your IP address like any website. Place searches and map-layer requests go through our server to Photon, Nominatim and the Overpass API without any information about you.</p>
       <h2>Your choices</h2>
-      <p>You can change your name, email and password, sign out of other devices, or delete your account at any time from <a href="/account">Account settings</a>. Deleting the account removes your projects, imported files and export history immediately. For anything else, see <a href="/contact">Contact</a>.</p>
+      <p>You can change your name, email and password, sign out of other devices, or delete your account at any time from <a href="/account">Account settings</a>. Deleting the account removes your projects, imported files, saved files, share links, export history and your optional sign-up answer immediately. For anything else, see <a href="/contact">Contact</a>.</p>
     </Prose>
   );
 }

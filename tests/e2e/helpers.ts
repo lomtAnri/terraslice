@@ -49,7 +49,7 @@ export async function generateSite(page: Page) {
   await expect(page.getByText(/contours · \d+ buildings/)).toBeVisible({ timeout: 45_000 });
 }
 
-async function withDb<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+export async function withDb<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required for end-to-end tests");
   // the embedded database belongs to the server process; tests that need direct access require PostgreSQL

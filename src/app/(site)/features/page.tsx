@@ -6,8 +6,8 @@ import { SOLUTIONS } from "@/lib/solutions";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Features: contours, 3D terrain, site analysis and CAD export",
-  description: "Everything TOPOLUMA does: terrain and contours, OpenStreetMap context, sections, sun and wind, site analysis, a CAD-style site plan editor and exports to DXF, PDF, SVG, IFC, OBJ and STL.",
+  title: "Features: contours, 3D terrain, site analysis, massing and CAD export",
+  description: "Everything TOPOLUMA does: terrain and contours, OpenStreetMap context, elevation profiles, sun and wind, site analysis, a CAD-style site plan editor, massing and feasibility, and exports to DXF, PDF, SVG, IFC, OBJ, STL and Rhino.",
   path: "/features",
 });
 
@@ -43,11 +43,21 @@ const GROUPS: { id: string; title: string; intro: string; items: [string, string
     ],
   },
   {
+    id: "massing", title: "Massing and feasibility", intro: "Test how much fits on the site, in 3D on the real terrain, with the figures and the rules beside it.",
+    items: [
+      ["Volumes", "Draw buildings with the plan tools or generate one of eight typologies; set use, floors, floor-to-floor height and roof, stack volumes and push or pull them in 3D."],
+      ["Figures", "Gross and net floor area, FAR, coverage, open space, dwellings, density, parking and heights, updated as you draw, with the formulas and assumptions shown."],
+      ["Rules", "Height, storeys, FAR, coverage, green area, setbacks, separation, footprint, density, parking and drawn zones; failing volumes are coloured in 3D."],
+      ["Scenarios", "Up to 12 options for one site, compared side by side, and a 3D presentation render with sun shadows."],
+      ["Outputs", "XLSX with live formulas, a PDF report, Rhino .3dm and GeoJSON; the massing also goes into the site's DXF, OBJ, STL and IFC, and into a read-only 3D link to share."],
+    ],
+  },
+  {
     id: "export", title: "Exports", intro: "Files that open where you work, at a true scale and with their coordinates stated.",
     items: [
       ["CAD", "DXF R12 2D on named layers in metres, and DXF 3D faces."],
       ["Drawings", "Vector PDF and SVG plans at a true scale with title block, north arrow and scale bar, A4 to A0."],
-      ["BIM and 3D", "IFC 4 with a map conversion to UTM, OBJ (Z-up or Y-up) and watertight STL for printing."],
+      ["BIM and 3D", "IFC 4 with a map conversion to UTM, OBJ (Z-up or Y-up), watertight STL for printing, and Rhino .3dm for massing."],
       ["GIS", "GeoJSON in WGS 84; local coordinates from the south-west corner or the centre, or UTM."],
       ["Your files", "Import DXF, GeoJSON, KML, KMZ and shapefiles with their coordinate system; they are saved with the project."],
     ],
@@ -58,7 +68,7 @@ export default function FeaturesPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
       <header className="max-w-3xl">
-        <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Features</h1>
+        <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Features: terrain, site analysis, site plans and massing in one browser tool</h1>
         <p className="mt-4 text-lg text-muted">From choosing a site to a printed board: terrain, context, analysis, a site plan and the files for your CAD, BIM and GIS software, in the browser.</p>
         <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-2 text-sm">
           {GROUPS.map((g) => <a key={g.id} href={`#${g.id}`} className="rounded-full border border-border px-3 py-1 text-muted hover:text-fg">{g.title}</a>)}
@@ -80,6 +90,7 @@ export default function FeaturesPage() {
       ))}
       <section className="mt-16">
         <h2 className="text-xl font-semibold tracking-tight">By task</h2>
+        <p className="mt-2 text-sm text-muted">Each task has its own page with what you get, the steps and the limits of the data. <Link href="/solutions" className="font-medium text-accent hover:underline">See all solutions</Link>.</p>
         <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {SOLUTIONS.map((s) => <li key={s.slug}><Link href={`/solutions/${s.slug}`} className="text-sm font-medium text-accent hover:underline">{s.title}</Link></li>)}
         </ul>

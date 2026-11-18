@@ -7,7 +7,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "User guide: from picking a site to CAD files",
-  description: "How to pick an area, tune contours and layers, cut site sections, and import TOPOLUMA exports into AutoCAD, ArchiCAD, Revit, SketchUp, Rhino and Blender.",
+  description: "How to pick an area, tune contours and layers, cut site sections, run sun and site analysis, draw a site plan, test massing, and import TOPOLUMA exports into AutoCAD, ArchiCAD, Revit, SketchUp, Rhino and Blender.",
   path: "/help",
 });
 
@@ -24,6 +24,7 @@ export default function HelpPage() {
           <li><a href="#sun">4. Sun study</a></li>
           <li><a href="#analysis">5. Site analysis</a></li>
           <li><a href="#plan">Site plan editor</a></li>
+          <li><a href="#massing">Massing and feasibility</a></li>
           <li><a href="#export">6. Export</a></li>
           <li><a href="#cad">Importing into CAD and BIM</a></li>
           <li><a href="#print">3D printing</a></li>
@@ -123,6 +124,17 @@ export default function HelpPage() {
         <li><strong>Presentation:</strong> switch the view to Presentation to see the plan with textures, trees, roofs and shadows. Choose where the light comes from, how high the sun is, and the colour and brightness in the panel.</li>
         <li><strong>Clear the surroundings (X):</strong> drag a box over generated trees or buildings you do not want, or click one tree to remove just that one. Choose in the bar above whether the eraser takes trees, buildings or both. The cleared area is a shape on the Landscape layer: select it to change what it removes, delete it or press Ctrl+Z to bring everything back.</li>
         <li><strong>Download:</strong> pick the paper (A4 to A0), the scale and the format. In the Drawing view, PDF and SVG are vector: lines stay sharp at any zoom, text can be selected and the SVG keeps one layer per category, ready for Illustrator or Inkscape. The Presentation view is an image; choose its quality (Draft 96, Standard 150, High 300 or Ultra 600 dpi). The panel warns if the drawing does not fit at the chosen scale and offers a scale or paper that fits. Under “On the sheet” you can leave out buildings, contours, layers and more. The title strip shows the title, site, scale, date, an optional drawing number and the coordinates of the plan origin.</li>
+      </ul>
+
+      <h2 id="massing">Massing and feasibility</h2>
+      <p>The Massing tab, between Plan and Export, tests how much fits on the site. A Plan/3D switch shows the plan editor or the map in 3D with the volumes extruded on the terrain. It works in six steps.</p>
+      <ul>
+        <li><strong>Site:</strong> the parcel and the planning rules from the Parcel tab (height, storeys, floor area ratio, coverage, green area, setbacks) plus building separation, the largest footprint, density, parking and zones you draw yourself: no-build, protected, or with their own height limit.</li>
+        <li><strong>Massing:</strong> draw volumes with the plan editor&apos;s Building tool, or pick one of eight typologies (point tower with podium, lamella, perimeter block, urban block, row houses, detached villa, generic residential, generic mixed use). Each volume has a use, floors, floor-to-floor height, base height for stacking, a flat or hipped roof and a lock. In 3D, push or pull a selected volume (it snaps to whole floors) or stack a new one on top. A typology rebuilds where it stands when you change its parameters and keeps your edits.</li>
+        <li><strong>Feasibility:</strong> gross and net floor area, footprint, volume, buildings, floor area ratio, coverage, open space, drawn green, dwellings, density, parking required and provided, heights and storeys, and the residential and non-residential split. Every figure is an estimate from the volumes and the assumptions you can edit; the formulas are shown. Rules that fail are listed and the volumes that break them are coloured in 3D.</li>
+        <li><strong>Scenarios:</strong> up to 12 options for the same site; switch, duplicate, rename or delete them and compare their figures side by side.</li>
+        <li><strong>Presentation:</strong> a 3D render of the massing on the site, by use or as a white model, with sun shadows for a date and time, a title, north arrow and key figures, as PNG up to 4K or A3 at 300 dpi.</li>
+        <li><strong>Export:</strong> an XLSX workbook whose totals are live formulas, a PDF report, a Rhino .3dm with a layer per use, and GeoJSON. The massing is also added on its own layer to the site&apos;s DXF, OBJ, STL and IFC exports. Signed in, with the project saved, you can make a read-only 3D link to share; it is never indexed and you can revoke it at any time.</li>
       </ul>
 
       <h2 id="export">6. Export</h2>

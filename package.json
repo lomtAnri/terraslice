@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "growth:report": "tsx scripts/growth-report.ts",
     "vercel-build": "tsx scripts/migrate.ts --if-configured && npm run build",
     "check": "npm run typecheck && npm run lint && npm run test",
     "postinstall": "node scripts/copy-vendor.mjs",

@@ -2,17 +2,21 @@ import { expect, test } from "@playwright/test";
 import { setupPage } from "./helpers";
 
 const PAGES = [
-  { path: "/", h1: /Terrain intelligence for every site/ },
+  { path: "/", h1: "Site analysis, contours and 3D terrain for any site." },
   { path: "/help", h1: "User guide" },
   { path: "/data-sources", h1: "Data sources and accuracy" },
   { path: "/privacy", h1: "Privacy" },
   { path: "/terms", h1: "Terms of use" },
-  { path: "/features", h1: "Features" },
+  { path: "/features", h1: /^Features: terrain, site analysis/ },
   { path: "/pricing", h1: "Pricing" },
   { path: "/contact", h1: "Contact" },
   { path: "/refunds", h1: "Refunds and cancellation" },
   { path: "/cookies", h1: "Cookies" },
+  { path: "/solutions", h1: "Terrain, contour and site analysis tools, by task" },
   { path: "/solutions/dxf-site-plan-export", h1: "DXF site plan export" },
+  { path: "/solutions/elevation-profile-tool", h1: "Elevation profile and terrain section tool" },
+  { path: "/solutions/massing-feasibility-study-tool", h1: "Massing and site feasibility study tool" },
+  { path: "/solutions/architectural-site-analysis-software", h1: "Site analysis tool for architects" },
   { path: "/compare", h1: "Compare TOPOLUMA" },
   { path: "/compare/topoluma-vs-topoexport", h1: "TopoExport alternative: TOPOLUMA vs TopoExport, compared honestly" },
   { path: "/guides", h1: "Guides" },
@@ -20,6 +24,7 @@ const PAGES = [
   { path: "/guides/dem-to-dxf-contours", h1: "DEM to DXF: how elevation data becomes CAD contours" },
   { path: "/guides/terrain-ifc-revit-archicad", h1: "Bringing site terrain into Revit and ArchiCAD with IFC and DXF" },
   { path: "/guides/choosing-contour-interval", h1: "Choosing a contour interval for a site plan" },
+  { path: "/guides/topographic-data-for-a-site", h1: "How to get topographic data for a site: survey, lidar or open data" },
 ];
 
 test.describe("marketing site", () => {
@@ -79,7 +84,7 @@ test.describe("marketing site", () => {
     // Back returns to the landing page even though the previous entry was an in-page link
     await page.goBack();
     await expect(page).toHaveURL(/\/#formats$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Terrain intelligence/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Site analysis, contours and 3D terrain/);
     await page.goForward();
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     await page.goBack();
@@ -218,6 +223,29 @@ test.describe("marketing site", () => {
     expect(api.status()).toBe(200);
     // the real address is served as before
     expect((await request.get("/features", { maxRedirects: 0 })).status()).toBe(200);
+  });
+
+  test("the solutions hub links every solution page, and solution breadcrumbs lead back to it", async ({ page, request }) => {
+    await page.goto("/solutions");
+    const links = await page.locator("main a[href^='/solutions/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")))]);
+    const xml = await (await request.get("/sitemap.xml")).text();
+    const inSitemap = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname).filter((p) => p.startsWith("/solutions/"));
+    expect(inSitemap.length).toBeGreaterThanOrEqual(14);
+    expect(links.sort()).toEqual(inSitemap.sort());
+    expect(xml).toContain("/solutions</loc>");
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Solutions" })).toHaveAttribute("href", "/solutions");
+    await page.goto("/solutions/massing-feasibility-study-tool");
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(crumbs.getByRole("link", { name: "Solutions" })).toHaveAttribute("href", "/solutions");
+    await expect(page).toHaveTitle("Massing study and site feasibility tool with FAR and coverage · TOPOLUMA");
+    await expect(page.locator("section[aria-labelledby=faq] dt")).toHaveCount(6);
+  });
+
+  test("a plain-HTTP request is not redirected when the site itself runs on HTTP", async ({ request }) => {
+    // the production build redirects http://topoluma.com to https (unit-tested in redirects.test.ts and checked on a
+    // build with the real address); a local build must keep answering on http://localhost
+    const res = await request.get("/features", { headers: { "x-forwarded-proto": "http" }, maxRedirects: 0 });
+    expect(res.status()).toBe(200);
   });
 
   test("the studio has one page heading for screen readers and search engines", async ({ request }) => {

@@ -74,7 +74,10 @@ export function build3dm(rh: Rhino, m: RhinoModel): Uint8Array {
   if (m.parcel && m.parcel.length >= 3) doc.objects().add(curve(cleanRing(m.parcel), 0), attrs("Parcel", layer("Site::Parcel", "#e5532a")));
   for (const z of m.zones) if (z.ring.length >= 3) doc.objects().add(curve(cleanRing(z.ring), 0), attrs(z.label, layer("Site::Zones", "#e5484d")));
   try { doc.applicationName = "TOPOLUMA"; doc.applicationDetails = m.notes.slice(0, 500); } catch { /* read-only in some builds */ }
-  const bytes = doc.toByteArray({ version: 7 }) as Uint8Array;
+  // Rhino 7 format, which Rhino 7 and 8 both open (plain toByteArray writes the newest version)
+  const opts = new rh.File3dmWriteOptions();
+  opts.version = 7;
+  const bytes = doc.toByteArrayOptions(opts) as Uint8Array;
   doc.delete?.();
   return bytes;
 }

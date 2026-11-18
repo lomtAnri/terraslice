@@ -13,6 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const at = (path: string) => `${SITE.url}${path || "/"}`;
   const pages: [string, number][] = [
     ["", 1], ["/studio", 0.9], ["/features", 0.8], ["/pricing", 0.7], ["/help", 0.7], ["/data-sources", 0.6],
+    ["/solutions", 0.7],
     ...SOLUTIONS.map((s): [string, number] => [`/solutions/${s.slug}`, 0.6]),
     ["/guides", 0.6], ["/compare", 0.5],
     ["/signup", 0.4], ["/contact", 0.4], ["/privacy", 0.2], ["/terms", 0.2], ["/refunds", 0.2], ["/cookies", 0.2],

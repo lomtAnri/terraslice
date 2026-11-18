@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SIGNUP_SOURCE_OTHER_MAX, SIGNUP_SOURCE_VALUES } from "./attribution";
 
 export const emailSchema = z.string().trim().toLowerCase().min(1, "Enter your email address").max(254, "That email is too long").pipe(z.email("Enter a valid email address"));
 export const passwordSchema = z
@@ -8,7 +9,21 @@ export const passwordSchema = z
   .refine((p) => p.trim().length >= 8, "Use at least 8 non-space characters");
 export const nameSchema = z.string().trim().min(1, "Enter your name").max(80, "Use at most 80 characters");
 
-export const signupSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
+/**
+ * The optional "How did you first hear about TOPOLUMA?" answer. It must never block a sign-up, so
+ * anything that is not a listed value (or an over-long "Other" text) is dropped to null, not refused.
+ */
+export const signupSourceSchema = z.enum(SIGNUP_SOURCE_VALUES).nullish().catch(null);
+export const signupSourceOtherSchema = z.string().trim().max(SIGNUP_SOURCE_OTHER_MAX).nullish().catch(null);
+
+export const signupSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema, source: signupSourceSchema, sourceOther: signupSourceOtherSchema });
+
+/** The values stored with a new account: the answer, and the "Other" text only when the answer is Other. */
+export function signupAttribution(v: { source?: string | null; sourceOther?: string | null }) {
+  const source = v.source ?? null;
+  const other = source === "other" && v.sourceOther ? v.sourceOther : null;
+  return { signupSource: source, signupSourceOther: other };
+}
 export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1, "Enter your password").max(200) });
 /** The current password is required (by the server) only when the email address changes. */
 export const profileSchema = z.object({ name: nameSchema, email: emailSchema, currentPassword: z.string().max(200).optional() });

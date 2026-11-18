@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { resetRateLimits, setupPage, signUp, uniqueEmail } from "./helpers";
+import { resetRateLimits, setupPage, signUp, uniqueEmail, withDb } from "./helpers";
 
 test.describe("authentication", () => {
   test("sign-up validates input on the client and the server", async ({ page }) => {
@@ -25,6 +25,42 @@ test.describe("authentication", () => {
     await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
     await page.getByRole("button", { name: "Hide password" }).click();
     await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password");
+    con.assertClean();
+  });
+
+  test("the optional 'how did you hear about us' answer is stored with the account and never blocks sign-up", async ({ page, request, browser }) => {
+    const con = await setupPage(page);
+    const stored = (email: string) => withDb(async (sql) => (await sql`select signup_source, signup_source_other from users where email = ${email}`)[0]);
+    await resetRateLimits();
+    await page.goto("/signup");
+    const question = page.getByLabel("How did you first hear about TOPOLUMA?");
+    // optional, nothing chosen by default, and the free-text box appears only for "Other"
+    await expect(question).toHaveValue("");
+    await expect(page.getByLabel("Where?")).toHaveCount(0);
+    await question.selectOption({ label: "Other" });
+    await page.getByLabel("Where?").fill("  A talk at the Academy of Arts  ");
+    const email = uniqueEmail();
+    await page.getByLabel("Name").fill("Nino Source");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill("correct horse 1");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.waitForURL("**/dashboard");
+    expect(await stored(email)).toEqual({ signup_source: "other", signup_source_other: "A talk at the Academy of Arts" });
+
+    // skipped: stored as null (the standard helper never touches the question)
+    const other = await browser.newContext();
+    const skipped = await signUp(await other.newPage());
+    await other.close();
+    expect(await stored(skipped.email)).toEqual({ signup_source: null, signup_source_other: null });
+
+    // a listed answer other than "Other" keeps no free text; an unknown or tampered value is dropped, not refused
+    await resetRateLimits();
+    const a = uniqueEmail();
+    expect((await request.post("/api/auth/signup", { data: { name: "A", email: a, password: "correct horse 1", source: "linkedin", sourceOther: "ignored" } })).status()).toBe(201);
+    expect(await stored(a)).toEqual({ signup_source: "linkedin", signup_source_other: null });
+    const b = uniqueEmail();
+    expect((await request.post("/api/auth/signup", { data: { name: "B", email: b, password: "correct horse 1", source: "<script>", sourceOther: "x".repeat(500) } })).status()).toBe(201);
+    expect(await stored(b)).toEqual({ signup_source: null, signup_source_other: null });
     con.assertClean();
   });
 

@@ -14,6 +14,10 @@ export const users = pgTable(
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     /** small per-user choices such as the preferred satellite imagery ({ imagery?: string }) */
     preferences: jsonb("preferences").$type<{ imagery?: string }>().notNull().default({}),
+    /** optional answer at sign-up to "How did you first hear about TOPOLUMA?" (src/lib/attribution.ts); null when skipped */
+    signupSource: text("signup_source"),
+    /** the short free text when the answer is "Other"; null otherwise */
+    signupSourceOther: text("signup_source_other"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
