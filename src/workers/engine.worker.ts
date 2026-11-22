@@ -12,7 +12,8 @@ import { analyzeParcel } from "../lib/geo/parcel";
 import { computeSection } from "../lib/geo/section";
 import { decodeTile, finishMvt, mvtTiles, newCollector, MVT_ZOOM } from "../lib/geo/mvt";
 import type { OsmFeature, XY } from "../lib/geo/types";
-import { exportScene, exportSection, readme, zipFiles, slug, type ExportContext, type ExportFile } from "../lib/export";
+import { gunzipSync, gzipSync } from "fflate";
+import { exportScene, exportSection, ExportUserError, ModelTooLargeError, readme, zipFiles, slug, type ExportContext, type ExportFile } from "../lib/export";
 import { LayoutError } from "../lib/export/drawing";
 import type { EngineEnvelope, EngineReply, EngineRequest, EngineResponse, FileOut, Preview, PreviewBridge, PreviewFeature } from "../lib/engine-protocol";
 import type { Settings } from "../lib/settings";
@@ -139,7 +140,23 @@ function preview(s: Scene, p: Projector, levelHeight = 3): Preview {
 
 function context(title: string, settings: Settings): ExportContext {
   const s = ensureScene(settings);
-  return { title, scene: s, proj: proj!, settings, heightAt: heightSampler(terrainGrid(), proj!) };
+  return { title, scene: s, proj: proj!, settings, heightAt: heightSampler(terrainGrid(), proj!), rhino: rhinoOnServer };
+}
+
+/** Rhino files are written on the server (rhino3dm needs eval, which the page's CSP forbids). */
+async function rhinoOnServer(payload: Uint8Array): Promise<Uint8Array> {
+  let res: Response;
+  try {
+    res = await fetch("/api/export/3dm", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: gzipSync(payload, { level: 6 }) as BodyInit, credentials: "same-origin" });
+  } catch {
+    throw new UserError("The Rhino file could not be made: the TOPOLUMA server did not respond. Check your connection and try again.");
+  }
+  if (res.status === 413) throw new ModelTooLargeError("too large");
+  if (!res.ok) {
+    const msg = await res.json().then((j: { error?: { message?: string } }) => j.error?.message).catch(() => null);
+    throw new UserError(res.status === 429 ? (msg ?? "Too many Rhino files in a short time. Please wait a few minutes.") : `The Rhino file could not be made${msg ? `: ${msg}` : "."}`);
+  }
+  return gunzipSync(new Uint8Array(await res.arrayBuffer()));
 }
 
 const toOut = (f: ExportFile): FileOut => ({ name: f.name, mime: f.mime, data: f.data.buffer.slice(f.data.byteOffset, f.data.byteOffset + f.data.byteLength) as ArrayBuffer });
@@ -214,8 +231,9 @@ async function handle(req: EngineRequest, report: (f: number) => void): Promise<
     case "export": {
       const ctx = context(req.title, req.settings);
       let files: ExportFile[];
-      try { files = await exportScene(ctx, req.formats); } catch (e) { if (e instanceof LayoutError) throw new UserError(e.message); throw e; }
-      if (req.zip && files.length > 1) {
+      try { files = await exportScene(ctx, req.formats); } catch (e) { if (e instanceof LayoutError || e instanceof ExportUserError) throw new UserError(e.message); throw e; }
+      // several files (several formats, or one that comes as a set like the Revit kit) go in one zip
+      if (files.length > 1) {
         const all = [...files, readme(ctx, files)];
         files = [{ name: `${slug(req.title)}_topoluma.zip`, mime: "application/zip", data: zipFiles(all) }];
       }

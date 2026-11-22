@@ -8,7 +8,8 @@ const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)];
 
 describe("favicon files", () => {
   it("PNG icons are square at the size their name and link promise", () => {
-    for (const [file, size] of [["favicon-48x48.png", 48], ["favicon-96x96.png", 96], ["icon1.png", 192], ["apple-touch-icon.png", 180]] as const) {
+    for (const [file, size] of [["favicon-16x16.png", 16], ["favicon-32x32.png", 32], ["favicon-48x48.png", 48], ["favicon-96x96.png", 96],
+      ["icon1.png", 192], ["apple-touch-icon.png", 180], ["android-chrome-192x192.png", 192], ["android-chrome-512x512.png", 512]] as const) {
       const b = pub(file);
       expect(b.subarray(1, 4).toString(), file).toBe("PNG");
       expect(pngSize(b), file).toEqual([size, size]);
@@ -28,5 +29,11 @@ describe("favicon files", () => {
     expect(pub("icon.svg").equals(pub("favicon.svg"))).toBe(true);
     expect(pub("favicon-48x48.png").equals(pub("brand/social/logos/favicon/favicon-48.png"))).toBe(true);
     expect(pub("icon1.png").equals(pub("brand/social/logos/favicon/favicon-192.png"))).toBe(true);
+  });
+
+  it("the standard-size files are exact copies of the brand kit", () => {
+    for (const [file, kit] of [["favicon-16x16.png", 16], ["favicon-32x32.png", 32], ["android-chrome-192x192.png", 192], ["android-chrome-512x512.png", 512]] as const) {
+      expect(pub(file).equals(pub(`brand/social/logos/favicon/favicon-${kit}.png`)), file).toBe(true);
+    }
   });
 });

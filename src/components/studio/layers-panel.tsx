@@ -38,7 +38,7 @@ export function LayersPanel({ settings, update, stats, suggested, onIntervalTouc
             <Switch checked={settings.contours.labels} onChange={(v) => update((s) => ({ ...s, contours: { ...s.contours, labels: v } }))} label="Elevation labels on index lines" />
           </div>
         )}
-        <Switch checked={L.terrain} onChange={setLayer("terrain")} label="3D terrain surface" description="Used by DXF 3D, STL, OBJ and IFC." />
+        <Switch checked={L.terrain} onChange={setLayer("terrain")} label="3D terrain surface" description="Used by the 3D formats: DXF 3D, STL, OBJ, IFC, Rhino, DAE and GLB." />
         {L.terrain && (
           <div className="ml-0.5 border-l-2 border-border pl-3">
             <Row label="Mesh resolution">

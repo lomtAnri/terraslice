@@ -183,7 +183,7 @@ const DETAILS: Record<string, Pick<Solution, "image" | "useCases" | "faq" | "gui
     ],
     faq: [
       { q: "What is the difference between the STL and the OBJ?", a: "STL is one closed solid with a base, made for printing; it can be scaled so the longest side has a size in millimetres. OBJ keeps terrain, buildings and trees as separate named objects in metres, made for modelling and rendering." },
-      { q: "Is the vertical exaggeration applied to every format?", a: "It is applied to STL, OBJ and DXF 3D. The IFC terrain is always at true height, because a BIM model should not be exaggerated." },
+      { q: "Is the vertical exaggeration applied to every format?", a: "It is applied to STL, OBJ, DXF 3D, SketchUp DAE and glTF GLB. IFC, Rhino 3DM, the Revit points, LandXML, DEM and XYZ are always at true height, because design and survey software should not get an exaggerated ground." },
       { q: "How detailed is the terrain mesh?", a: "You choose a mesh resolution from 2 m to 50 m. For large areas the mesh is coarsened automatically so the file stays workable, and a mesh finer than the source data (about 30 m in most places) gives a smoother surface, not more detail." },
       { q: "Can I export only the terrain?", a: "Yes. Turn off buildings and trees in Layers and keep the 3D terrain surface on. Turn the terrain off instead to export only buildings and trees." },
     ],

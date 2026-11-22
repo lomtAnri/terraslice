@@ -5,7 +5,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "Studio: contours and 3D terrain for any site",
-  description: "Pick an area anywhere in the world and export contours, 3D terrain, buildings and sections to DXF, PDF, SVG, STL, OBJ, IFC and GeoJSON, in the browser and without an account.",
+  description: "Pick an area anywhere in the world and export contours, 3D terrain, buildings and sections to DXF, PDF, Rhino, IFC and Revit, SketchUp, STL, OBJ, LandXML and GeoJSON, in the browser and without an account.",
   path: "/studio",
 });
 

@@ -53,7 +53,7 @@ export const ROWS: Row[] = [
   },
   {
     topic: "File formats",
-    topoluma: "DXF 2D, DXF 3D, SVG, PDF, STL, OBJ, IFC 4 and GeoJSON; sections as DXF, PDF, SVG and CSV; analysis and plan sheets as PDF, SVG, PNG and JPEG.",
+    topoluma: "DXF 2D, DXF 3D, SVG, PDF, Rhino 3DM, a Revit kit (toposolid points + IFC), IFC 4, SketchUp DAE, OBJ, glTF GLB, STL, GeoJSON, Google Earth KML, LandXML, DEM grid and XYZ points; sections as DXF, PDF, SVG and CSV; analysis and plan sheets as PDF, SVG, PNG and JPEG.",
     topoexport: "DXF, PDF, SVG, OBJ and STL on every plan; IFC and Revit (RVT) on PRO+.",
   },
   {
@@ -106,7 +106,7 @@ export const TOPOLUMA_STRENGTHS = [
 export const FAQ: { q: string; a: string }[] = [
   {
     q: "Is there a free alternative to TopoExport?",
-    a: `Yes. TOPOLUMA is free during its beta with every feature included: areas up to ${MAX_AREA_KM2} km² per export, no daily export count, and DXF, PDF, SVG, STL, OBJ, IFC and GeoJSON files. Exporting works without an account. TopoExport's free BASIC plan, as published on its plans page, allows 1 km² and 2 exports per day.`,
+    a: `Yes. TOPOLUMA is free during its beta with every feature included: areas up to ${MAX_AREA_KM2} km² per export, no daily export count, and every export format, including Rhino 3DM, IFC with a Revit kit, LandXML and DEM. Exporting works without an account. TopoExport's free BASIC plan, as published on its plans page, allows 1 km² and 2 exports per day.`,
   },
   {
     q: "What is the difference between TopoExport and TOPOLUMA?",
@@ -114,7 +114,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Does TOPOLUMA export the same file formats as TopoExport?",
-    a: "TOPOLUMA exports DXF (2D and 3D), PDF, SVG, STL, OBJ, IFC 4 and GeoJSON, plus sections and analysis sheets. TopoExport lists DXF, PDF, SVG, OBJ and STL on every plan, and IFC and Revit (RVT) on PRO+. TOPOLUMA does not export RVT; Revit opens its DXF and IFC files.",
+    a: "TOPOLUMA exports DXF (2D and 3D), PDF, SVG, Rhino 3DM, IFC 4, SketchUp DAE, OBJ, glTF GLB, STL, GeoJSON, KML, LandXML, a DEM grid and XYZ points, plus sections and analysis sheets. TopoExport lists DXF, PDF, SVG, OBJ and STL on every plan, and IFC and Revit (RVT) on PRO+. TOPOLUMA does not write RVT, which is a closed format; its Revit kit is a toposolid points file and a georeferenced IFC with step-by-step instructions, and Revit 2022 and later can also link its Rhino 3DM.",
   },
   {
     q: "Which one has more accurate contour lines?",

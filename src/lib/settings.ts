@@ -20,10 +20,12 @@ export type SunPeriod = (typeof SUN_PERIODS)[number];
 export const MIN_SIDE_M = 50;
 export const MAX_SECTIONS = 12;
 
-export const EXPORT_FORMATS = ["dxf2d", "dxf3d", "svg", "pdf", "stl", "obj", "ifc", "geojson"] as const;
+export const EXPORT_FORMATS = ["dxf2d", "dxf3d", "svg", "pdf", "stl", "obj", "ifc", "geojson", "rhino", "revit", "dae", "glb", "landxml", "kml", "dem", "xyz"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
-export const FORMAT_INFO: Record<ExportFormat, { label: string; ext: string; kind: "2D" | "3D" | "BIM" | "GIS"; description: string }> = {
+export type FormatKind = "2D" | "3D" | "BIM" | "GIS" | "Civil";
+
+export const FORMAT_INFO: Record<ExportFormat, { label: string; ext: string; kind: FormatKind; description: string }> = {
   dxf2d: { label: "DXF 2D", ext: "dxf", kind: "2D", description: "Layered plan with contours at their elevation — AutoCAD, ArchiCAD, Revit, Vectorworks" },
   dxf3d: { label: "DXF 3D", ext: "dxf", kind: "3D", description: "3D faces for terrain and buildings plus 3D contours" },
   svg: { label: "SVG", ext: "svg", kind: "2D", description: "Vector drawing at scale for Illustrator, Inkscape, Figma" },
@@ -32,7 +34,22 @@ export const FORMAT_INFO: Record<ExportFormat, { label: string; ext: string; kin
   obj: { label: "OBJ", ext: "obj", kind: "3D", description: "Mesh for Rhino, SketchUp, Blender, 3ds Max" },
   ifc: { label: "IFC 4", ext: "ifc", kind: "BIM", description: "Georeferenced site model with terrain and building masses" },
   geojson: { label: "GeoJSON", ext: "geojson", kind: "GIS", description: "All layers in WGS 84 for QGIS and web maps" },
+  rhino: { label: "Rhino 3DM", ext: "3dm", kind: "3D", description: "Native Rhino 7 file: terrain mesh, 3D contours, buildings as solids, roads and massing on layers — Rhino, Grasshopper, Revit 2022+, Vectorworks" },
+  revit: { label: "Revit kit", ext: "csv", kind: "BIM", description: "Toposolid points (CSV) plus a georeferenced IFC of buildings and massing, with step-by-step instructions" },
+  dae: { label: "SketchUp DAE", ext: "dae", kind: "3D", description: "COLLADA model with coloured layers for SketchUp, Lumion, Blender and Cinema 4D" },
+  glb: { label: "glTF GLB", ext: "glb", kind: "3D", description: "Compact 3D model for Blender, Unreal, Unity, PowerPoint and web viewers" },
+  landxml: { label: "LandXML", ext: "xml", kind: "Civil", description: "TIN terrain surface in UTM for Civil 3D, InfraWorks and survey software" },
+  kml: { label: "Google Earth KML", ext: "kml", kind: "GIS", description: "Site boundary, contours and extruded buildings to view in Google Earth" },
+  dem: { label: "DEM grid", ext: "asc", kind: "GIS", description: "Elevation raster (Esri ASCII grid with .prj) in UTM for QGIS, ArcGIS, Global Mapper" },
+  xyz: { label: "XYZ points", ext: "xyz", kind: "Civil", description: "Elevation points (x y z) in your coordinate system for Civil 3D, CloudCompare, Global Mapper" },
 };
+
+/** how the export panel groups the formats */
+export const FORMAT_GROUPS: { title: string; formats: ExportFormat[] }[] = [
+  { title: "CAD and drawings", formats: ["dxf2d", "dxf3d", "pdf", "svg"] },
+  { title: "3D and BIM", formats: ["rhino", "revit", "ifc", "dae", "obj", "glb", "stl"] },
+  { title: "GIS and survey", formats: ["geojson", "kml", "landxml", "dem", "xyz"] },
+];
 
 const lng = z.number().min(-180).max(180);
 const lat = z.number().min(-84).max(84);

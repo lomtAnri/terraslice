@@ -26,6 +26,13 @@ export const SAVED_EXPORT_TYPES: Record<string, string> = {
   geojson: "application/geo+json",
   csv: "text/csv",
   zip: "application/zip",
+  "3dm": "application/octet-stream",
+  dae: "model/vnd.collada+xml",
+  glb: "model/gltf-binary",
+  xml: "application/xml",
+  kml: "application/vnd.google-earth.kml+xml",
+  asc: "text/plain",
+  xyz: "text/plain",
 };
 
 export function extOf(fileName: string): string {
@@ -36,7 +43,7 @@ export function extOf(fileName: string): string {
 export const saveRequestSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   kind: z.enum(SAVED_EXPORT_KINDS),
-  formats: z.array(z.string().regex(/^[a-z0-9-]{2,30}$/)).min(1).max(12),
+  formats: z.array(z.string().regex(/^[a-z0-9-]{2,30}$/)).min(1).max(24),
   size: z.number().int().min(1),
   sha256: z.string().regex(/^[0-9a-f]{64}$/, "Invalid checksum."),
   projectId: z.uuid().nullable().optional(),

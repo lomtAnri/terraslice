@@ -17,6 +17,14 @@ import { sceneToSvg } from "./svg";
 import { emptyMesh, type Mesh } from "../geo/mesh";
 import { activeScenario, USE_LABEL } from "../massing/model";
 import { exportVolumes, volumeMesh, type ExportVolume } from "../massing/geo";
+import { SITE } from "../site";
+import { meshesToDae } from "./collada";
+import { demAsciiGrid, utmPrj, xyzPoints } from "./dem";
+import { type ColorPart, meshesToGlb, PART_COLORS } from "./gltf";
+import { sceneToKml } from "./kml";
+import { terrainToLandXml } from "./landxml";
+import { REVIT_MAX_POINTS, revitPointsCsv, revitReadme } from "./revit";
+import { ModelTooLargeError, siteRhinoPayload } from "./rhino-site";
 
 export interface ExportFile { name: string; mime: string; data: Uint8Array }
 
@@ -28,9 +36,15 @@ export function slug(s: string): string {
 const MIME: Record<string, string> = {
   dxf: "application/dxf", svg: "image/svg+xml", pdf: "application/pdf", stl: "model/stl", obj: "model/obj",
   ifc: "application/x-step", geojson: "application/geo+json", csv: "text/csv", txt: "text/plain", zip: "application/zip",
+  "3dm": "application/octet-stream", dae: "model/vnd.collada+xml", glb: "model/gltf-binary", xml: "application/xml",
+  kml: "application/vnd.google-earth.kml+xml", asc: "text/plain", prj: "text/plain", xyz: "text/plain",
 };
 
-const TERRAIN_CAP: Partial<Record<ExportFormat, number>> = { stl: 300_000, obj: 300_000, ifc: 120_000, dxf3d: 40_000 };
+const TERRAIN_CAP: Partial<Record<ExportFormat, number>> = { stl: 300_000, obj: 300_000, ifc: 120_000, dxf3d: 40_000, glb: 400_000, dae: 60_000, landxml: 160_000 };
+
+/** A problem the user can fix (shown as is, not as a crash). */
+export class ExportUserError extends Error {}
+export { ModelTooLargeError };
 
 export interface ExportContext {
   title: string;
@@ -39,6 +53,8 @@ export interface ExportContext {
   settings: Settings;
   heightAt: (x: number, y: number) => number;
   now?: Date;
+  /** writes the site payload as a Rhino .3dm (on the server); throws ModelTooLargeError when it is too big */
+  rhino?: (payload: Uint8Array) => Promise<Uint8Array>;
 }
 
 export function crsLabel(ctx: ExportContext): string {
@@ -86,6 +102,38 @@ export async function exportScene(ctx: ExportContext, formats: ExportFormat[]): 
     return m;
   };
 
+  const ifcFile = () => {
+    const g = s.layers.terrain ? terrainGrid(TERRAIN_CAP.ifc!) : null;
+    const m = buildModel(scene, g, { exaggeration: 1, baseThickness: 0, solid: false, origin: "local-sw", buildings: false, terrain: s.layers.terrain, bridges: false });
+    const sx = m.originShift[0], sy = m.originShift[1];
+    const buildings = s.layers.buildings
+      ? scene.solids.map((b) => ({ name: b.name, rings: b.rings.map((r) => r.map(([x, y]) => [x - sx, y - sy] as [number, number])), z0: b.base - (b.minHeight > 0 ? 0 : 1), z1: b.base + b.height }))
+      : [];
+    const mc = proj.utmMapConversion("local-sw");
+    const c = proj.area.center;
+    return buildIfc({
+      projectName: ctx.title, siteName: ctx.title, latitude: c[1], longitude: c[0], elevation: 0,
+      terrain: m.terrain, buildings, bridges: ifcBridges(scene),
+      proposed: proposed.map((v) => ({ name: `${v.name} (${USE_LABEL[v.use]}, ${v.floors} floor${v.floors === 1 ? "" : "s"})`, rings: [v.ring.map(([x, y]) => [x - sx, y - sy] as [number, number])], z0: v.ground + v.base, z1: v.ground + v.base + v.height })),
+      crs: { epsg: proj.utm.epsg, name: proj.utm.name, zone: `${proj.utm.zone}${proj.utm.south ? "S" : "N"}` }, map: mc, timestamp: ctx.now,
+    });
+  };
+  /** coloured parts of the model (terrain exaggerated as set), origin at the south-west corner */
+  const colorParts = (cap: number): ColorPart[] => {
+    const g = s.layers.terrain ? terrainGrid(cap) : null;
+    const m = buildModel(scene, g, { exaggeration: s.terrain.exaggeration, baseThickness: 0, solid: false, origin: "local-sw", buildings: s.layers.buildings, terrain: s.layers.terrain, trees: s.layers.trees || s.layers.woodTrees });
+    const parts: ColorPart[] = [
+      { name: "terrain", mesh: m.terrain ?? emptyMesh(), color: PART_COLORS.terrain, smooth: true },
+      { name: "buildings", mesh: m.buildings, color: PART_COLORS.buildings },
+      { name: "trees", mesh: m.trees, color: PART_COLORS.trees },
+      { name: "bridges", mesh: m.bridges, color: PART_COLORS.bridges },
+      { name: "proposed_massing", mesh: proposedMesh(s.terrain.exaggeration, m.originShift[0], m.originShift[1]), color: PART_COLORS.proposed_massing },
+    ];
+    if (!parts.some((p) => p.mesh.indices.length)) throw new ExportUserError("Turn on terrain, buildings or trees to export a 3D model.");
+    return parts;
+  };
+  const date = ctx.now ?? new Date();
+
   for (const f of formats) {
     const terrainOn = s.layers.terrain;
     if (f === "dxf2d") {
@@ -123,24 +171,65 @@ export async function exportScene(ctx: ExportContext, formats: ExportFormat[]): 
         ));
       }
     } else if (f === "ifc") {
-      const g = terrainOn ? terrainGrid(TERRAIN_CAP.ifc!) : null;
-      const m = buildModel(scene, g, { exaggeration: 1, baseThickness: 0, solid: false, origin: "local-sw", buildings: false, terrain: terrainOn, bridges: false });
-      const sx = m.originShift[0], sy = m.originShift[1];
-      const buildings = s.layers.buildings
-        ? scene.solids.map((b) => ({ name: b.name, rings: b.rings.map((r) => r.map(([x, y]) => [x - sx, y - sy] as [number, number])), z0: b.base - (b.minHeight > 0 ? 0 : 1), z1: b.base + b.height }))
-        : [];
-      const mc = proj.utmMapConversion("local-sw");
-      const c = proj.area.center;
-      put("_site", "ifc", buildIfc({
-        projectName: ctx.title, siteName: ctx.title, latitude: c[1], longitude: c[0], elevation: 0,
-        terrain: m.terrain, buildings, bridges: ifcBridges(scene),
-        proposed: proposed.map((v) => ({ name: `${v.name} (${USE_LABEL[v.use]}, ${v.floors} floor${v.floors === 1 ? "" : "s"})`, rings: [v.ring.map(([x, y]) => [x - sx, y - sy] as [number, number])], z0: v.ground + v.base, z1: v.ground + v.base + v.height })),
-        crs: { epsg: proj.utm.epsg, name: proj.utm.name, zone: `${proj.utm.zone}${proj.utm.south ? "S" : "N"}` }, map: mc, timestamp: ctx.now,
-      }));
+      put("_site", "ifc", ifcFile());
     } else if (f === "geojson") {
       const gj = sceneToGeoJson(scene, proj, ctx.title);
       gj.features.push(...proposedGeoJson(proposed));
       put("_layers", "geojson", JSON.stringify(gj));
+    } else if (f === "rhino") {
+      if (!ctx.rhino) throw new ExportUserError("Rhino files are written on the TOPOLUMA server, which is not reachable here.");
+      let data: Uint8Array | null = null;
+      for (const detail of [1, 0.5, 0.25]) {
+        try {
+          data = await ctx.rhino(siteRhinoPayload({ title: ctx.title, scene, proj, settings: s, heightAt: ctx.heightAt, proposed, now: ctx.now }, detail));
+          break;
+        } catch (e) {
+          if (!(e instanceof ModelTooLargeError)) throw e;
+          if (detail === 0.25) throw new ExportUserError("This area is too detailed for one Rhino file. Make the area smaller or turn off some layers, and try again.");
+        }
+      }
+      put("_site", "3dm", data!);
+    } else if (f === "revit") {
+      const g = sampleTerrain(scene.bounds, s.terrain.resolution, ctx.heightAt, REVIT_MAX_POINTS);
+      put("_revit-toposolid", "csv", revitPointsCsv(g));
+      const ifcName = `${base}_site.ifc`;
+      if (!formats.includes("ifc")) put("_site", "ifc", ifcFile());
+      let zmin = Infinity, zmax = -Infinity;
+      for (const z of g.z) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
+      const mc = proj.utmMapConversion("local-sw");
+      put("_revit-instructions", "txt", revitReadme({
+        title: ctx.title, csvName: `${base}_revit-toposolid.csv`, ifcName, rhinoName: formats.includes("rhino") ? `${base}_site.3dm` : null,
+        points: g.nx * g.ny, spacing: Math.max(g.dx, g.dy), width: w, height: h, minZ: zmin, maxZ: zmax,
+        utm: { name: proj.utm.name, epsg: proj.utm.epsg, ...mc },
+      }));
+    } else if (f === "dae") {
+      put("_model", "dae", meshesToDae(colorParts(TERRAIN_CAP.dae!), {
+        title: ctx.title, date,
+        comments: [...headerLines(ctx, "3D model"), "Local coordinates: origin at the south-west corner, Z up, metres"].join(" | "),
+      }));
+    } else if (f === "glb") {
+      const mc = proj.utmMapConversion("local-sw");
+      put("_model", "glb", meshesToGlb(colorParts(TERRAIN_CAP.glb!), {
+        generator: "TOPOLUMA", copyright: ATTRIBUTION,
+        extras: { title: ctx.title, units: "metres", up: "Y (glTF); model Z (elevation above sea level) is glTF Y, north is -Z", origin: "south-west corner of the area", crs: proj.utm.name, epsg: proj.utm.epsg, originEastings: mc.eastings, originNorthings: mc.northings, terrainExaggeration: s.terrain.exaggeration },
+      }));
+    } else if (f === "landxml") {
+      const g = terrainGrid(TERRAIN_CAP.landxml!);
+      put("_terrain", "xml", terrainToLandXml(g, proj.output("utm"), {
+        title: ctx.title, date, epsg: proj.utm.epsg, crsName: proj.utm.name, url: SITE.url,
+        description: `Existing ground from public elevation models, ${Math.max(g.dx, g.dy).toFixed(1)} m grid. Context only; not a survey.`,
+      }));
+    } else if (f === "kml") {
+      put("_google-earth", "kml", sceneToKml(scene, proj, proposed, {
+        title: ctx.title, description: `${headerLines(ctx, "Google Earth").slice(1, 3).join(". ")}. ${ATTRIBUTION}`,
+        buildings: s.layers.buildings, contours: s.layers.contours, boundary: s.layers.boundary, contourInterval: s.contours.interval,
+      }));
+    } else if (f === "dem") {
+      const dem = demAsciiGrid(proj, ctx.heightAt, s.terrain.resolution);
+      put("_dem", "asc", dem.asc);
+      put("_dem", "prj", utmPrj(proj.utm));
+    } else if (f === "xyz") {
+      put("_points", "xyz", xyzPoints(scene.bounds, s.terrain.resolution, ctx.heightAt, toOut).text);
     }
   }
   return files;
@@ -188,9 +277,16 @@ export function readme(ctx: ExportContext, files: ExportFile[]): ExportFile {
     "RAILWAYS, WATERWAYS, WATER, VEGETATION, TREES, TERRAIN, BUILDINGS_3D, TREES_3D, BRIDGES_3D,",
     "PROPOSED_MASSING and PROPOSED_MASSING_3D (the active massing scenario; \"proposed_massing\" in OBJ and GeoJSON, 'Proposed massing' objects in IFC).",
     "",
-    "3D models (STL, OBJ, IFC) use local coordinates with the origin at the south-west corner of the area;",
-    "the IFC file carries an IfcMapConversion to " + `${ctx.proj.utm.name} (EPSG:${ctx.proj.utm.epsg}).`,
+    "3D models (STL, OBJ, IFC, 3DM, DAE, GLB, Revit CSV) use local coordinates in metres with the origin at the",
+    "south-west corner of the area and Z = elevation above sea level; the IFC file carries an IfcMapConversion to",
+    `${ctx.proj.utm.name} (EPSG:${ctx.proj.utm.epsg}) and the 3DM file an earth anchor point.`,
     s.output.printWidthMm ? `STL is scaled for printing: longest side ${s.output.printWidthMm} mm, units millimetres.` : "STL units: metres.",
+    ...(files.some((f) => f.name.endsWith(".3dm")) ? ["Rhino 3DM: true heights; layers Terrain, Contours, Buildings (closed extrusions), Trees (one block), roads, water,", "  Proposed massing; opens in Rhino 7/8 and links into Revit 2022+ and Vectorworks."] : []),
+    ...(files.some((f) => f.name.includes("_revit-")) ? ["Revit: follow the steps in the _revit-instructions.txt file (toposolid from CSV, then link the IFC)."] : []),
+    ...(files.some((f) => f.name.endsWith(".glb") || f.name.endsWith(".dae")) ? ["GLB is Y-up as glTF requires (north is -Z); DAE is Z-up. Both follow the terrain exaggeration setting."] : []),
+    ...(files.some((f) => f.name.endsWith(".xml") || f.name.endsWith(".asc")) ? [`LandXML and the DEM grid (with .prj) are in ${ctx.proj.utm.name} (EPSG:${ctx.proj.utm.epsg}); DEM cells outside the area are NODATA (-9999).`] : []),
+    ...(files.some((f) => f.name.endsWith(".xyz")) ? [`XYZ points: one "x y z" per line, space separated, in ${crsLabel(ctx)}.`] : []),
+    ...(files.some((f) => f.name.endsWith(".kml")) ? ["KML: open in Google Earth; buildings stand on Google Earth's own terrain, so small differences are normal."] : []),
     "",
     "Accuracy: elevation comes from global and national elevation models (typically 30 m resolution outside",
     "countries with open lidar data). Building heights come from OpenStreetMap tags where present and from the",

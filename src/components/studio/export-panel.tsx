@@ -9,8 +9,13 @@ import { cn } from "@/lib/cn";
 import { layoutSheet, LayoutError } from "@/lib/export/drawing";
 import { utmFor } from "@/lib/geo/projection";
 import type { Area } from "@/lib/geo/types";
-import { EXPORT_FORMATS, FORMAT_INFO, type ExportFormat, type Settings } from "@/lib/settings";
+import { EXPORT_FORMATS, FORMAT_GROUPS, FORMAT_INFO, type ExportFormat, type Settings } from "@/lib/settings";
 import { PanelSection, Row, smallInput, smallSelect } from "./ui";
+
+/** formats that need terrain or buildings to have anything in them */
+const MESH_FORMATS = new Set<ExportFormat>(["stl", "obj", "ifc", "dxf3d", "dae", "glb"]);
+/** formats that are several files (Revit kit: CSV + IFC + steps; DEM: grid + .prj) */
+const MULTI_FILE = new Set<ExportFormat>(["revit", "dem"]);
 
 const SCALES = [50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000, 20000, 25000, 50000];
 
@@ -43,29 +48,44 @@ export function ExportPanel({ area, settings, update, ready, exporting, onExport
     }
   }, [area, drawing, O.paper, O.orientation, O.scale]);
 
-  const needs3dLayer = O.formats.some((f) => f === "stl" || f === "obj" || f === "ifc" || f === "dxf3d") && !settings.layers.terrain && !settings.layers.buildings;
+  const needs3dLayer = O.formats.some((f) => MESH_FORMATS.has(f)) && !settings.layers.terrain && !settings.layers.buildings;
+  // several formats, or one that comes as a set of files, download as one ZIP
+  const zipped = O.formats.length > 1 || O.formats.some((f) => MULTI_FILE.has(f));
   const blocked = !O.formats.length || (sheet !== null && !sheet.ok) || needs3dLayer;
 
   return (
     <div>
-      <PanelSection title="Formats" description="Pick one or more. Several formats download together as a ZIP with a README.">
-        <div className="grid grid-cols-2 gap-2">
-          {EXPORT_FORMATS.map((f) => {
-            const on = O.formats.includes(f);
-            return (
-              <label key={f} className={cn("flex cursor-pointer flex-col rounded-xl border p-2.5 transition-colors", on ? "border-accent bg-accent-soft/50" : "border-border hover:border-border-strong")} title={FORMAT_INFO[f].description}>
-                <span className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">{FORMAT_INFO[f].label}</span>
-                  <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={on} onChange={() => toggle(f)} />
-                </span>
-                <span className="mt-0.5 text-[11px] leading-snug text-muted">{FORMAT_INFO[f].kind}</span>
-              </label>
-            );
-          })}
+      <PanelSection title="Formats" description="Pick one or more. Several files download together as a ZIP with a README.">
+        <div className="space-y-3">
+          {FORMAT_GROUPS.map((g) => (
+            <div key={g.title} role="group" aria-label={g.title}>
+              <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-subtle">{g.title}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {g.formats.map((f) => {
+                  const on = O.formats.includes(f);
+                  return (
+                    <label key={f} className={cn("flex cursor-pointer flex-col rounded-xl border p-2.5 transition-colors", on ? "border-accent bg-accent-soft/50" : "border-border hover:border-border-strong")} title={FORMAT_INFO[f].description}>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium">{FORMAT_INFO[f].label}</span>
+                        <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={on} onChange={() => toggle(f)} data-testid={`format-${f}`} />
+                      </span>
+                      <span className="mt-0.5 text-[11px] leading-snug text-muted">{FORMAT_INFO[f].kind}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
+        {(O.formats.includes("rhino") || O.formats.includes("revit")) && (
+          <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs leading-snug text-muted">
+            {O.formats.includes("rhino") && "Rhino files are written on the TOPOLUMA server from the model in this browser; nothing is stored. Very large areas are simplified to fit one file. "}
+            {O.formats.includes("revit") && "The Revit kit is a toposolid points file, a georeferenced IFC and step-by-step instructions (Revit 2024+; older versions use Toposurface)."}
+          </p>
+        )}
       </PanelSection>
 
-      <PanelSection title="Coordinates" description="Applies to DXF, SVG/PDF labels and section CSV. 3D models use local metres; IFC is georeferenced to UTM.">
+      <PanelSection title="Coordinates" description="Applies to DXF, SVG/PDF labels, XYZ points and section CSV. 3D models use local metres from the south-west corner; IFC and Rhino carry their UTM position. LandXML, DEM and KML are always georeferenced.">
         <Segmented
           label="Coordinate system"
           size="sm"
@@ -120,9 +140,9 @@ export function ExportPanel({ area, settings, update, ready, exporting, onExport
       <div className="sticky bottom-0 border-t border-border bg-surface/95 px-5 py-4 backdrop-blur">
         {needs3dLayer && <p className="mb-2 text-xs text-danger">Turn on terrain or buildings in Layers for 3D formats.</p>}
         <Button className="w-full" size="lg" icon={<Download className="size-4" />} onClick={onExport} loading={exporting} disabled={!ready || blocked}>
-          {exporting ? "Building files…" : !ready ? (stale ? "Area changed — generate again" : "Generate the preview first") : O.formats.length > 1 ? `Download ${O.formats.length} formats (.zip)` : O.formats.length === 1 ? `Download ${FORMAT_INFO[O.formats[0]].label}` : "Choose a format"}
+          {exporting ? "Building files…" : !ready ? (stale ? "Area changed — generate again" : "Generate the preview first") : O.formats.length > 1 ? `Download ${O.formats.length} formats (.zip)` : O.formats.length === 1 ? `Download ${FORMAT_INFO[O.formats[0]].label}${zipped ? " (.zip)" : ""}` : "Choose a format"}
         </Button>
-        {onSave && <SaveButton className="mt-2" onSave={onSave} saving={saving} disabled={!ready || blocked || exporting} label={O.formats.length > 1 ? "Save the .zip to my files" : "Save to my files"} />}
+        {onSave && <SaveButton className="mt-2" onSave={onSave} saving={saving} disabled={!ready || blocked || exporting} label={zipped ? "Save the .zip to my files" : "Save to my files"} />}
         <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-subtle"><Info className="mt-px size-3 shrink-0" />Map data © OpenStreetMap contributors (ODbL). Keep this credit on drawings you publish.</p>
       </div>
     </div>

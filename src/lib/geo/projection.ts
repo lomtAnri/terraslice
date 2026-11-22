@@ -84,6 +84,12 @@ export class Projector {
     };
   }
 
+  /** UTM easting/northing back to the local plane (origin = area centre). */
+  utmToLocal(e: number, n: number): XY {
+    const p = this.localToUtm.inverse([e, n]);
+    return [p[0], p[1]];
+  }
+
   /** Human-readable description of an output mode, for file headers and legends. */
   describe(mode: CrsMode): string {
     if (mode === "utm") return `${this.utm.name} (EPSG:${this.utm.epsg}), metres`;

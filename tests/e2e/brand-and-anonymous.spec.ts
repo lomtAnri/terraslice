@@ -80,19 +80,25 @@ test.describe("anonymous visitors", () => {
     await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
     await generateSite(page);
     await page.getByRole("tab", { name: "Export" }).click();
-    for (const label of ["DXF 2D", "DXF 3D", "SVG", "PDF", "STL", "OBJ", "IFC 4", "GeoJSON"]) {
+    const labels = ["DXF 2D", "DXF 3D", "SVG", "PDF", "STL", "OBJ", "IFC 4", "GeoJSON", "Rhino 3DM", "Revit kit", "SketchUp DAE", "glTF GLB", "LandXML", "Google Earth KML", "DEM grid", "XYZ points"];
+    for (const label of labels) {
       const box = page.locator("label").filter({ hasText: new RegExp(`^${label.replace(/ /g, "\\s")}`) }).locator('input[type="checkbox"]');
       if (!(await box.isChecked())) await box.check();
     }
     // keeping files in an account is the one thing that needs signing in
     await expect(page.getByRole("button", { name: /to my files/ })).toHaveCount(0);
     const dl = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download 8 formats (.zip)" }).click();
+    await page.getByRole("button", { name: `Download ${labels.length} formats (.zip)` }).click();
     const file = await dl;
     expect(file.suggestedFilename()).toBe("freedom-square_topoluma.zip");
     const zip = unzipSync(new Uint8Array(await readFile((await file.path())!)));
     const names = Object.keys(zip).map((n) => n.replace("freedom-square_", ""));
-    expect(names.sort()).toEqual(["3d.dxf", "README.txt", "layers.geojson", "model.obj", "model.stl", "plan.dxf", "plan.pdf", "plan.svg", "site.ifc"].sort());
+    expect(names.sort()).toEqual([
+      "3d.dxf", "README.txt", "layers.geojson", "model.obj", "model.stl", "plan.dxf", "plan.pdf", "plan.svg", "site.ifc",
+      "site.3dm", "revit-toposolid.csv", "revit-instructions.txt", "model.dae", "model.glb", "terrain.xml", "google-earth.kml", "dem.asc", "dem.prj", "points.xyz",
+    ].sort());
+    // the Rhino file comes back from the server as a real Rhino 7 archive
+    expect(strFromU8(zip["freedom-square_site.3dm"].subarray(0, 24))).toContain("3D Geometry File Format");
     const readme = strFromU8(zip["README.txt"]);
     expect(readme).toContain("Generated with TOPOLUMA");
     expect(readme).not.toMatch(OLD);

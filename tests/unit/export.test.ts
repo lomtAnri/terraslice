@@ -14,7 +14,13 @@ import { ifcGuid, ifcReal, ifcString } from "@/lib/export/ifc";
 import { layoutSheet, LayoutError } from "@/lib/export/drawing";
 import { setFontLoader } from "@/lib/export/fonts";
 import { sceneToPdf } from "@/lib/export/pdf";
-import { DEFAULT_SETTINGS, EXPORT_FORMATS, type Settings } from "@/lib/settings";
+import { DEFAULT_SETTINGS, EXPORT_FORMATS, FORMAT_GROUPS, type Settings } from "@/lib/settings";
+import rhino3dm from "rhino3dm";
+import { decodePayload, PayloadArrays, PayloadError } from "@/lib/export/rhino-payload";
+import { writeSite3dm } from "@/lib/export/rhino-write";
+import { ModelTooLargeError, siteRhinoPayload } from "@/lib/export/rhino-site";
+import { meshesToGlb } from "@/lib/export/gltf";
+import { rowMapper } from "@/lib/export/dem";
 import { AREA, syntheticFeatures, syntheticGrid } from "./helpers";
 
 const DIR = path.join(tmpdir(), "terraslice-exports");
@@ -42,6 +48,9 @@ const settings: Settings = {
 let files: ExportFile[] = [];
 let report: Record<string, Record<string, unknown>> = {};
 let ctx: ExportContext;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let rh: any;
+const rhinoCalls: number[] = [];
 
 // in the browser the fonts come from /fonts; here from the same files on disk
 setFontLoader(async (f) => new Uint8Array(readFileSync(path.resolve("public/fonts", f))));
@@ -50,7 +59,10 @@ beforeAll(async () => {
   const grid = syntheticGrid();
   const scene = buildScene(AREA, grid, syntheticFeatures(), settings);
   const proj = new Projector(AREA);
-  ctx = { title: "Tbilisi test site", scene, proj, settings, heightAt: heightSampler(grid, proj), now: new Date("2026-11-06T12:00:00Z") };
+  rh = await rhino3dm();
+  // the server route in-process: payload in, .3dm out
+  const rhino = async (payload: Uint8Array) => { rhinoCalls.push(payload.length); return writeSite3dm(rh, decodePayload(payload)); };
+  ctx = { title: "Tbilisi test site", scene, proj, settings, heightAt: heightSampler(grid, proj), now: new Date("2026-11-06T12:00:00Z"), rhino };
   files = await exportScene(ctx, [...EXPORT_FORMATS]);
   const sec = computeSection({ id: "s", name: "A", a: [-300, 0], b: [300, 0], depth: 200, side: "left", exaggeration: 2 }, scene, ctx.heightAt);
   for (const f of ["dxf", "svg", "pdf", "csv"] as const) files.push(await exportSection(ctx, sec, f));
@@ -71,6 +83,9 @@ describe.skipIf(!VALIDATE)("exports validated by independent readers", () => {
     expect(files.map((f) => f.name)).toEqual([
       "tbilisi-test-site_plan.dxf", "tbilisi-test-site_3d.dxf", "tbilisi-test-site_plan.svg", "tbilisi-test-site_plan.pdf",
       "tbilisi-test-site_model.stl", "tbilisi-test-site_model.obj", "tbilisi-test-site_site.ifc", "tbilisi-test-site_layers.geojson",
+      "tbilisi-test-site_site.3dm", "tbilisi-test-site_revit-toposolid.csv", "tbilisi-test-site_revit-instructions.txt",
+      "tbilisi-test-site_model.dae", "tbilisi-test-site_model.glb", "tbilisi-test-site_terrain.xml", "tbilisi-test-site_google-earth.kml",
+      "tbilisi-test-site_dem.asc", "tbilisi-test-site_dem.prj", "tbilisi-test-site_points.xyz",
       "tbilisi-test-site_section-a.dxf", "tbilisi-test-site_section-a.svg", "tbilisi-test-site_section-a.pdf", "tbilisi-test-site_section-a.csv",
     ]);
     for (const [name, r] of Object.entries(report)) expect(r.ok, `${name}: ${JSON.stringify(r)}`).toBe(true);
@@ -135,6 +150,84 @@ describe.skipIf(!VALIDATE)("exports validated by independent readers", () => {
     const r = get<{ layers: Record<string, number> }>(".geojson");
     for (const l of ["boundary", "contour", "contour_index", "building", "road", "railway", "waterway", "water", "vegetation", "tree"]) expect(r.layers[l]).toBeGreaterThan(0);
   });
+  it("Rhino 3DM opens in McNeel's Python rhino3dm with layers, solid buildings, tree blocks and georeferencing", () => {
+    const r = get<{ archive_version: number; units: string; earth: number[]; layers: string[]; objects: Record<string, number>; extrusions: number; solid_extrusions: number; profiles: number[]; blocks: string[]; strings: number; string_keys: string[] }>(".3dm");
+    expect(r.archive_version).toBe(70);
+    expect(r.units).toMatch(/Meters/);
+    const sw = ctx.proj.toLngLat(ctx.scene.bounds.minX, ctx.scene.bounds.minY);
+    expect(r.earth[0]).toBeCloseTo(sw[1], 5);
+    expect(r.earth[1]).toBeCloseTo(sw[0], 5);
+    for (const l of ["Terrain", "Contours", "Contours::Index", "Contours::Minor", "Buildings", "Trees", "Area boundary"]) expect(r.layers).toContain(l);
+    expect(r.objects["Terrain:Mesh"]).toBe(1);
+    expect(r.objects["Contours::Index:NurbsCurve"]).toBeGreaterThan(0);
+    expect(r.extrusions).toBe(3);
+    expect(r.solid_extrusions).toBe(3);
+    // the courtyard building keeps its hole as an inner profile
+    expect(r.profiles).toEqual([1, 1, 2]);
+    expect(r.blocks).toEqual(["TOPOLUMA tree"]);
+    expect(r.objects["Trees:InstanceReference"]).toBeGreaterThan(0);
+    expect(r.string_keys).toEqual(expect.arrayContaining(["TOPOLUMA.origin", "TOPOLUMA.utm", "TOPOLUMA.attribution"]));
+  });
+  it("Revit kit: x,y,z points within Revit's limit, from the south-west corner, with instructions", () => {
+    const r = get<{ rows: number; min: number[]; max: number[] }>("revit-toposolid.csv");
+    expect(r.rows).toBeGreaterThan(1000);
+    expect(r.rows).toBeLessThanOrEqual(10_000);
+    expect(r.min[0]).toBe(0);
+    expect(r.min[1]).toBe(0);
+    expect(r.max[0]).toBeCloseTo(ctx.scene.bounds.maxX - ctx.scene.bounds.minX, 0);
+    expect(r.min[2]).toBeGreaterThan(300);
+    const t = get<{ text_sample: string }>("revit-instructions.txt").text_sample;
+    expect(t).toContain("Toposolid");
+    expect(t).toContain("Link IFC");
+    expect(t).toContain("tbilisi-test-site_site.3dm");
+    expect(t).toContain(`EPSG:${ctx.proj.utm.epsg}`);
+  });
+  it("glTF GLB and COLLADA DAE load in trimesh with named parts", () => {
+    const g = get<{ meshes: string[]; generator: string; faces: number; bounds: number[][] }>(".glb");
+    expect(g.meshes).toEqual(["terrain", "buildings", "trees"]);
+    expect(g.generator).toBe("TOPOLUMA");
+    expect(g.faces).toBeGreaterThan(1000);
+    // Y up: elevation (hundreds of metres) is the Y range, north is −Z
+    expect(g.bounds[0][1]).toBeGreaterThan(300);
+    expect(g.bounds[1][2]).toBeLessThanOrEqual(0.01);
+    const d = get<{ geometries: string[]; up_axis: string; unit_meter: number; triangles: number; faces: number }>(".dae");
+    expect(d.geometries).toEqual(["terrain", "buildings", "trees"]);
+    expect(d.up_axis).toBe("Z_UP");
+    expect(d.unit_meter).toBe(1);
+    expect(d.faces).toBe(d.triangles);
+  });
+  it("LandXML is a consistent TIN in UTM", () => {
+    const r = get<{ points: number; faces: number; first_point_NEZ: number[]; epsg: string }>(".xml");
+    expect(r.epsg).toBe(String(ctx.proj.utm.epsg));
+    expect(r.faces).toBeGreaterThan(r.points);
+    const [n, e] = r.first_point_NEZ;
+    const [ue, un] = ctx.proj.output("utm")(ctx.scene.bounds.minX, ctx.scene.bounds.minY);
+    expect(e).toBeCloseTo(ue, 1);
+    expect(n).toBeCloseTo(un, 1);
+  });
+  it("KML has the boundary, contours and extruded buildings", () => {
+    const r = get<{ placemarks: number; polygons: number; folders: string[] }>(".kml");
+    expect(r.polygons).toBe(3);
+    expect(r.folders.some((f) => f.startsWith("Contours"))).toBe(true);
+    expect(r.folders).toContain("Buildings");
+  });
+  it("DEM grid matches its header, is georeferenced in UTM and covers the area", () => {
+    const r = get<{ header: Record<string, number>; valid_fraction: number; z_range: number[] }>(".asc");
+    expect(r.header.cellsize).toBe(10);
+    expect(r.valid_fraction).toBeGreaterThan(0.85);
+    expect(r.z_range[0]).toBeGreaterThan(300);
+    const [ue, un] = ctx.proj.output("utm")(ctx.scene.bounds.minX, ctx.scene.bounds.minY);
+    expect(Math.abs(r.header.xllcorner - ue)).toBeLessThan(30);
+    expect(Math.abs(r.header.yllcorner - un)).toBeLessThan(30);
+    expect(get<{ name: string }>(".prj").name).toBe(`WGS_1984_UTM_Zone_${ctx.proj.utm.zone}N`);
+  });
+  it("XYZ points are in the chosen output coordinates", () => {
+    const r = get<{ points: number; min: number[] }>(".xyz");
+    const [ue, un] = ctx.proj.output("utm")(ctx.scene.bounds.minX, ctx.scene.bounds.minY);
+    expect(r.points).toBeGreaterThan(1000);
+    expect(Math.abs(r.min[0] - ue)).toBeLessThan(5);
+    expect(Math.abs(r.min[1] - un)).toBeLessThan(5);
+  });
   it("section files are valid", () => {
     expect(get<{ errors: number }>("section-a.dxf").errors).toBe(0);
     expect(get<{ rows: number }>("section-a.csv").rows).toBeGreaterThan(100);
@@ -162,6 +255,74 @@ describe("exports parsed in-process", () => {
     const un = unzipSync(z);
     expect(Object.keys(un)).toContain("README.txt");
     expect(strFromU8(un["README.txt"])).toContain("OpenStreetMap");
+  });
+});
+
+describe("new formats in-process", () => {
+  it("lists every format in exactly one group", () => {
+    const all = FORMAT_GROUPS.flatMap((g) => g.formats);
+    expect([...all].sort()).toEqual([...EXPORT_FORMATS].sort());
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("the Revit kit brings its own IFC when IFC is not chosen", async () => {
+    const out = await exportScene(ctx, ["revit"]);
+    expect(out.map((f) => f.name)).toEqual(["tbilisi-test-site_revit-toposolid.csv", "tbilisi-test-site_site.ifc", "tbilisi-test-site_revit-instructions.txt"]);
+    expect(strFromU8(out[2].data)).not.toContain(".3dm");
+  });
+  it("asks the server again with less detail when the Rhino file would be too large", async () => {
+    const sizes: number[] = [];
+    let n = 0;
+    const out = await exportScene({ ...ctx, rhino: async (p) => { sizes.push(p.length); if (n++ < 2) throw new ModelTooLargeError("too large"); return writeSite3dm(rh, decodePayload(p)); } }, ["rhino"]);
+    expect(out[0].name).toBe("tbilisi-test-site_site.3dm");
+    expect(sizes).toHaveLength(3);
+    expect(sizes[2]).toBeLessThanOrEqual(sizes[0]);
+    await expect(exportScene({ ...ctx, rhino: async () => { throw new ModelTooLargeError("x"); } }, ["rhino"])).rejects.toThrow(/too detailed/);
+    await expect(exportScene({ ...ctx, rhino: undefined }, ["rhino"])).rejects.toThrow(/server/);
+  });
+  it("the Rhino payload stays small, thins with less detail and survives a round trip", () => {
+    const fine = { ...settings, terrain: { ...settings.terrain, resolution: 1 } };
+    const inp = { title: ctx.title, scene: ctx.scene, proj: ctx.proj, settings: fine, heightAt: ctx.heightAt, proposed: [] };
+    const full = siteRhinoPayload(inp), half = siteRhinoPayload(inp, 0.5);
+    expect(full.length).toBeLessThan(2_000_000);
+    expect(half.length).toBeLessThan(full.length * 0.75);
+    const p = siteRhinoPayload({ ...inp, settings });
+    const d = decodePayload(p);
+    expect(d.header.groups.map((g) => g.layer)).toEqual(expect.arrayContaining(["Terrain", "Contours::Index", "Buildings", "Trees"]));
+    const grid = d.header.groups.find((g) => g.kind === "grid")!;
+    if (grid.kind === "grid") expect(d.f32(grid.z).length).toBe(grid.nx * grid.ny);
+  });
+  it("rejects damaged or hostile Rhino payloads", () => {
+    expect(() => decodePayload(new Uint8Array(4))).toThrow(PayloadError);
+    expect(() => decodePayload(new Uint8Array(64))).toThrow(PayloadError);
+    const a = new PayloadArrays();
+    const z = a.add("f32", [1, 2, 3]);
+    // a grid that claims more nodes than it carries
+    const bad = a.encode({ v: 1, title: "x", strings: {}, earth: { lat: 0, lng: 0, name: "", description: "" }, groups: [{ kind: "grid", layer: "T", color: "#000000", name: "t", nx: 100, ny: 100, x0: 0, y0: 0, dx: 1, dy: 1, z }] });
+    expect(() => writeSite3dm(rh, decodePayload(bad))).toThrow(PayloadError);
+    // a reference past the end of the data
+    const b = new PayloadArrays();
+    const far = { t: "f32" as const, o: 4096, n: 4 };
+    const beyond = b.encode({ v: 1, title: "x", strings: {}, earth: { lat: 0, lng: 0, name: "", description: "" }, groups: [{ kind: "grid", layer: "T", color: "#000000", name: "t", nx: 2, ny: 2, x0: 0, y0: 0, dx: 1, dy: 1, z: far }] });
+    expect(() => writeSite3dm(rh, decodePayload(beyond))).toThrow(PayloadError);
+    // triangle indices outside the mesh
+    const c = new PayloadArrays();
+    const evil = c.encode({ v: 1, title: "x", strings: {}, earth: { lat: 0, lng: 0, name: "", description: "" }, groups: [{ kind: "mesh", layer: "M", color: "#000000", names: ["m"], counts: c.add("u32", [3, 1]), pos: c.add("f32", [0, 0, 0, 1, 0, 0, 0, 1, 0]), idx: c.add("u32", [0, 1, 99]) }] });
+    expect(() => writeSite3dm(rh, decodePayload(evil))).toThrow(PayloadError);
+  });
+  it("writes an empty GLB that is still a valid container", () => {
+    const g = meshesToGlb([], { generator: "t" });
+    const dv = new DataView(g.buffer);
+    expect(dv.getUint32(0, true)).toBe(0x46546c67);
+    expect(dv.getUint32(8, true)).toBe(g.length);
+    expect(g.length % 4).toBe(0);
+  });
+  it("maps grid rows to projected coordinates within a millimetre", () => {
+    const f = ctx.proj.output("utm");
+    const at = rowMapper(f, -500, 120, 500, 120);
+    for (const t of [0, 0.25, 0.5, 0.9]) {
+      const exact = f(-500 + 1000 * t, 120), approx = at(t);
+      expect(Math.hypot(exact[0] - approx[0], exact[1] - approx[1])).toBeLessThan(0.001);
+    }
   });
 });
 

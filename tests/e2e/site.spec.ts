@@ -156,6 +156,8 @@ test.describe("marketing site", () => {
     const icons: [string, string][] = [
       ["/favicon.ico", "image/x-icon"], ["/favicon-48x48.png", "image/png"], ["/favicon-96x96.png", "image/png"],
       ["/icon1.png", "image/png"], ["/favicon.svg", "image/svg+xml"], ["/apple-touch-icon.png", "image/png"],
+      ["/favicon-16x16.png", "image/png"], ["/favicon-32x32.png", "image/png"],
+      ["/android-chrome-192x192.png", "image/png"], ["/android-chrome-512x512.png", "image/png"],
     ];
     for (const [url, type] of icons) {
       const res = await request.get(url);
@@ -171,6 +173,10 @@ test.describe("marketing site", () => {
     expect(home).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" type="image/png"/>');
     // one set of icons only: no leftover generated icon links with build hashes
     expect(home.match(/<link rel="(icon|apple-touch-icon)"/g)?.length).toBe(6);
+    // the web app manifest lists the install icons, and each of them is served
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest.icons.map((i: { src: string }) => i.src)).toEqual(expect.arrayContaining(["/android-chrome-192x192.png", "/android-chrome-512x512.png"]));
+    for (const i of manifest.icons as { src: string }[]) expect((await request.get(i.src)).status(), i.src).toBe(200);
     // the old generated Apple icon URL still leads to the icon
     const oldApple = await request.get("/apple-icon", { maxRedirects: 0 });
     expect(oldApple.status()).toBe(308);

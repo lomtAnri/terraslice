@@ -7,7 +7,7 @@ import { ownedProject } from "@/lib/server/projects";
 
 export const dynamic = "force-dynamic";
 
-const FORMAT = z.enum(["dxf2d", "dxf3d", "svg", "pdf", "stl", "obj", "ifc", "geojson", "section-dxf", "section-svg", "section-pdf", "section-csv", "insolation-pdf", "insolation-png", "insolation-jpg", "insolation-svg", "analysis-pdf", "analysis-png", "analysis-jpg", "analysis-svg", "plan-png", "plan-jpg", "plan-pdf", "plan-svg", "plan-dxf", "massing-xlsx", "massing-pdf", "massing-3dm", "massing-geojson", "massing-png"]);
+const FORMAT = z.enum(["dxf2d", "dxf3d", "svg", "pdf", "stl", "obj", "ifc", "geojson", "rhino", "revit", "dae", "glb", "landxml", "kml", "dem", "xyz", "section-dxf", "section-svg", "section-pdf", "section-csv", "insolation-pdf", "insolation-png", "insolation-jpg", "insolation-svg", "analysis-pdf", "analysis-png", "analysis-jpg", "analysis-svg", "plan-png", "plan-jpg", "plan-pdf", "plan-svg", "plan-dxf", "massing-xlsx", "massing-pdf", "massing-3dm", "massing-geojson", "massing-png"]);
 
 export const GET = route(async (req) => {
   const { user } = await requireApiUser();
@@ -24,7 +24,7 @@ export const GET = route(async (req) => {
 
 const logSchema = z.object({
   projectId: z.uuid().nullable().optional(),
-  formats: z.array(FORMAT).min(1).max(12),
+  formats: z.array(FORMAT).min(1).max(24),
   fileName: z.string().trim().min(1).max(200),
   sizeBytes: z.number().int().min(0).max(2_000_000_000),
 });

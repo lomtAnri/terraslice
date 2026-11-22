@@ -47,7 +47,7 @@ export default function CompareTopoExport() {
       <section className="mt-12" aria-labelledby="what">
         <h2 id="what" className="text-xl font-semibold tracking-tight">What {SITE.name} does</h2>
         <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-fg/90">
-          {SITE.name} is a browser studio for architects and landscape designers. You choose an area anywhere in the world and it builds the site: contours from open elevation models, buildings, roads, water and trees from OpenStreetMap, then sections, sun and wind studies, analysis diagrams and a site plan. Everything exports at a true scale to <Link href="/solutions/dxf-site-plan-export" className="font-medium text-accent hover:underline">DXF</Link>, PDF, SVG, <Link href="/solutions/3d-terrain-model-export" className="font-medium text-accent hover:underline">STL, OBJ and IFC</Link> and GeoJSON. See the <Link href="/features" className="font-medium text-accent hover:underline">full feature list</Link>.
+          {SITE.name} is a browser studio for architects and landscape designers. You choose an area anywhere in the world and it builds the site: contours from open elevation models, buildings, roads, water and trees from OpenStreetMap, then sections, sun and wind studies, analysis diagrams and a site plan. Everything exports at a true scale to <Link href="/solutions/dxf-site-plan-export" className="font-medium text-accent hover:underline">DXF</Link>, PDF, SVG, <Link href="/solutions/3d-terrain-model-export" className="font-medium text-accent hover:underline">Rhino, IFC, SketchUp, STL and OBJ</Link>, LandXML, KML and GeoJSON. See the <Link href="/features" className="font-medium text-accent hover:underline">full feature list</Link>.
         </p>
       </section>
 

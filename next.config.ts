@@ -33,7 +33,10 @@ const nextConfig: NextConfig = {
   // PGlite ships WebAssembly and data files that must be loaded from node_modules at runtime
   // rhino3dm (Rhino .3dm export) loads its WebAssembly from its own folder at runtime too
   serverExternalPackages: ["@electric-sql/pglite", "rhino3dm"],
-  outputFileTracingIncludes: { "/api/massing/3dm": ["./node_modules/rhino3dm/rhino3dm.js", "./node_modules/rhino3dm/rhino3dm.wasm", "./node_modules/rhino3dm/package.json"] },
+  outputFileTracingIncludes: {
+    "/api/massing/3dm": ["./node_modules/rhino3dm/rhino3dm.js", "./node_modules/rhino3dm/rhino3dm.wasm", "./node_modules/rhino3dm/package.json"],
+    "/api/export/3dm": ["./node_modules/rhino3dm/rhino3dm.js", "./node_modules/rhino3dm/rhino3dm.wasm", "./node_modules/rhino3dm/package.json"],
+  },
   reactStrictMode: true,
   turbopack: {
     rules: {
